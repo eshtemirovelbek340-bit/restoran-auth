@@ -1,0 +1,12 @@
+<table>
+  <tr><th>#</th><th>Stol</th><th>Mijoz</th><th>Holat</th><th>Chegirma</th><th>Yaratilgan</th></tr>
+  {% for o in orders %}
+  <tr><td><a href="{{ url_for('orders.view_order', order_id=o.id) }}">#{{ o.id }}</a></td>
+      <td>{{ o.table_number }}</td><td>{{ o.customer_name or '—' }}</td>
+      <td><span class="badge {{ o.status }}">{{ labels[o.status] }}</span></td>
+      <td>{{ (o.discount_percent ~ '%') if o.discount_percent else '' }}</td>
+      <td class="muted">{{ o.created_at }}</td></tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">Buyurtmalar yo'q.</td></tr>
+  {% endfor %}
+</table>

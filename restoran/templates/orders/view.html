@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Buyurtma #{{ order.id }}{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Buyurtma #{{ order.id }} — Stol {{ order.table_number }}</h1>
+  <p><span class="badge {{ order.status }}">{{ labels[order.status] }}</span>
+     <span class="muted">yaratilgan: {{ order.created_at }}</span></p>
+  {% if order.note %}<p><b>Izoh:</b> {{ order.note }}</p>{% endif %}
+
+  {% if can_modify %}
+  <form method="post" action="{{ url_for('orders.update_items', order_id=order.id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% set current = {} %}{% for i in items %}{% set _ = current.update({i.menu_item_id: i.qty}) %}{% endfor %}
+    <table>
+      <tr><th>Taom</th><th>Narx</th><th>Soni</th></tr>
+      {% for m in menu_items %}
+      <tr><td>{{ m.name }}</td><td>{{ m.price }}</td>
+          <td><input class="qty" type="number" name="qty_{{ m.id }}" min="0" max="50" value="{{ current.get(m.id, 0) }}"></td></tr>
+      {% endfor %}
+    </table>
+    <label for="note">Izoh</label><input id="note" name="note" type="text" value="{{ order.note or '' }}" maxlength="200">
+    <p class="mt"><button type="submit">O'zgarishlarni saqlash</button></p>
+  </form>
+  {% else %}
+  <table>
+    <tr><th>Taom</th><th>Soni</th><th>Narx</th><th>Jami</th></tr>
+    {% for i in items %}<tr><td>{{ i.name }}</td><td>{{ i.qty }}</td><td>{{ i.unit_price }}</td><td>{{ i.qty * i.unit_price }}</td></tr>{% endfor %}
+  </table>
+  {% endif %}
+
+  <p class="mt"><b>Oraliq summa:</b> {{ totals.subtotal }} so'm<br>
+    {% if order.discount_percent %}<b>Chegirma:</b> {{ order.discount_percent }}% (−{{ totals.discount }} so'm),
+      tasdiqlagan menejer: {{ approver.full_name if approver else '?' }}; sabab: {{ order.discount_reason }}<br>{% endif %}
+    <b>Jami:</b> {{ totals.total }} so'm</p>
+
+  <div class="row">
+    {% if has_perm('order:kitchen_status') and next_kitchen %}
+    <form method="post" action="{{ url_for('orders.kitchen_status', order_id=order.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit">→ {{ labels[next_kitchen] }}</button></form>{% endif %}
+    {% if has_perm('order:serve') and can_act and order.status == 'ready' %}
+    <form method="post" action="{{ url_for('orders.serve_order', order_id=order.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit">Mijozga berildi</button></form>{% endif %}
+    {% if has_perm('order:pay') and can_act and order.status == 'served' %}
+    <form method="post" action="{{ url_for('orders.pay_order', order_id=order.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit">To'landi</button></form>{% endif %}
+    {% if can_modify or (has_perm('order:cancel_own') and order.customer_id == current_user.id and order.status == 'new') %}
+    <form method="post" action="{{ url_for('orders.cancel_order', order_id=order.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="danger">Bekor qilish</button></form>{% endif %}
+  </div>
+</div>
+
+{% if has_perm('discount:request') and can_act and order.status not in ('paid', 'cancelled') %}
+<div class="card narrow">
+  <h2>Chegirma berish (menejer PIN kodi bilan)</h2>
+  {% if not managers %}<p class="flash error">PIN o'rnatgan boshqa menejer yo'q. O'zingiz so'ragan chegirmani o'zingiz tasdiqlay olmaysiz.</p>{% endif %}
+  <form method="post" action="{{ url_for('orders.apply_discount', order_id=order.id) }}" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="percent">Chegirma (%, 1–{{ max_discount }})</label>
+    <input id="percent" name="percent" type="number" min="1" max="{{ max_discount }}" required>
+    <label for="reason">Sabab</label><input id="reason" name="reason" type="text" maxlength="200" required>
+    <label for="manager_id">Tasdiqlovchi menejer</label>
+    <select id="manager_id" name="manager_id" required>
+      {% for m in managers %}<option value="{{ m.id }}">{{ m.full_name }}</option>{% endfor %}
+    </select>
+    <label for="pin">Menejer PIN kodi (menejer o'zi kiritadi)</label>
+    <input id="pin" name="pin" type="password" inputmode="numeric" maxlength="6" required autocomplete="off">
+    <p class="mt"><button type="submit">Chegirmani tasdiqlash</button></p>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

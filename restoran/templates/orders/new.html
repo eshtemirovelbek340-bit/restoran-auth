@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Yangi buyurtma{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Yangi buyurtma</h1>
+  {% if not tables %}<p class="flash error">Sizga birorta stol biriktirilmagan.</p>{% endif %}
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="table_id">Stol</label>
+    <select id="table_id" name="table_id" required>
+      {% for t in tables %}<option value="{{ t.id }}">Stol {{ t.number }} ({{ t.seats }} o'rin)</option>{% endfor %}
+    </select>
+    <table class="mt">
+      <tr><th>Taom</th><th>Narx</th><th>Soni</th></tr>
+      {% for m in menu_items %}
+      <tr><td>{{ m.name }}</td><td>{{ m.price }} so'm</td>
+          <td><input class="qty" type="number" name="qty_{{ m.id }}" min="0" max="50" value="0"></td></tr>
+      {% endfor %}
+    </table>
+    <label for="note">Izoh</label><input id="note" name="note" type="text" maxlength="200">
+    <p class="mt"><button type="submit">Buyurtma berish</button></p>
+  </form>
+</div>
+{% endblock %}

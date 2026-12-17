@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Oshxona{% endblock %}
+{% block content %}
+<h1>Oshxona navbati</h1>
+<div class="grid">
+{% for o in orders %}
+  <div class="card">
+    <h2>#{{ o.id }} — Stol {{ o.table_number }}</h2>
+    <p><span class="badge {{ o.status }}">{{ labels[o.status] }}</span></p>
+    <ul>{% for i in items[o.id] %}<li>{{ i.qty }} × {{ i.name }}</li>{% endfor %}</ul>
+    {% if o.note %}<p class="muted">{{ o.note }}</p>{% endif %}
+    {% if flow.get(o.status) %}
+    <form method="post" action="{{ url_for('orders.kitchen_status', order_id=o.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit">→ {{ labels[flow[o.status]] }}</button></form>{% endif %}
+  </div>
+{% else %}
+  <p class="muted">Navbat bo'sh.</p>
+{% endfor %}
+</div>
+{% endblock %}

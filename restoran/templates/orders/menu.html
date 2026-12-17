@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Menyu{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Menyu</h1>
+  {% if not current_user %}<p class="muted">Siz mehmon sifatida ko'ryapsiz. Buyurtma berish uchun <a href="{{ url_for('auth.login') }}">kiring</a>.</p>{% endif %}
+  <table>
+    <tr><th>Taom</th><th>Bo'lim</th><th>Narx</th>{% if has_perm('menu:manage') %}<th>Holat</th>{% endif %}</tr>
+    {% for i in items %}{% if i.available or has_perm('menu:manage') %}
+    <tr><td>{{ i.name }}</td><td>{{ i.category }}</td><td>{{ "{:,}".format(i.price).replace(',', ' ') }} so'm</td>
+      {% if has_perm('menu:manage') %}<td>
+        <form method="post" action="{{ url_for('orders.toggle_menu_item', item_id=i.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="secondary" type="submit">{{ 'Mavjud' if i.available else 'Yashirilgan' }}</button>
+        </form></td>{% endif %}
+    </tr>{% endif %}{% endfor %}
+  </table>
+  {% if has_perm('order:create_own') or has_perm('order:create_table') %}
+    <p class="mt"><a class="btn" href="{{ url_for('orders.new_order') }}">Buyurtma berish</a></p>{% endif %}
+</div>
+{% if has_perm('menu:manage') %}
+<div class="card narrow">
+  <h2>Yangi taom qo'shish</h2>
+  <form method="post" action="{{ url_for('orders.add_menu_item') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="n">Nomi</label><input id="n" name="name" type="text" required>
+    <label for="c">Bo'lim</label><input id="c" name="category" type="text">
+    <label for="p">Narx (so'm)</label><input id="p" name="price" type="number" min="1" required>
+    <p class="mt"><button type="submit">Qo'shish</button></p>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

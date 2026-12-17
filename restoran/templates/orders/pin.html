@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Menejer PIN{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>Menejer PIN kodini o'rnatish</h1>
+  <form method="post" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="password">Joriy parol</label><input id="password" name="password" type="password" required>
+    <label for="pin">Yangi PIN (6 raqam)</label><input id="pin" name="pin" type="password" inputmode="numeric" maxlength="6" required>
+    <label for="confirm">PIN ni takrorlang</label><input id="confirm" name="confirm" type="password" inputmode="numeric" maxlength="6" required>
+    <p class="mt"><button type="submit">Saqlash</button></p>
+  </form>
+</div>
+{% endblock %}

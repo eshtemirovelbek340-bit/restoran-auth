@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Buyurtmalar{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Buyurtmalar</h1>
+  <p class="muted">Ro'yxat server tomonida filtrlangan: faqat sizga ruxsat etilgan buyurtmalar ko'rsatiladi.</p>
+  {% include "orders/_orders_table.html" %}
+</div>
+{% endblock %}

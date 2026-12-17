@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Bosh sahifa{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Salom, {{ current_user.full_name }}</h1>
+  <p class="muted">Rollaringiz: {{ roles|sort|join(', ') or "yo'q" }}</p>
+  <div class="row">
+    {% if has_perm('order:create_own') or has_perm('order:create_table') %}<a class="btn" href="{{ url_for('orders.new_order') }}">Yangi buyurtma</a>{% endif %}
+    {% if has_perm('order:read_kitchen') %}<a class="btn" href="{{ url_for('orders.kitchen') }}">Oshxona navbati</a>{% endif %}
+    {% if has_perm('table:read_assigned') or has_perm('table:read_all') %}<a class="btn secondary" href="{{ url_for('orders.tables') }}">Stollar</a>{% endif %}
+    {% if has_perm('user:read') %}<a class="btn secondary" href="{{ url_for('admin.users') }}">Foydalanuvchilar</a>
+      <a class="btn secondary" href="{{ url_for('admin.matrix') }}">Ruxsatlar matritsasi</a>{% endif %}
+    {% if not current_user.totp_secret %}<a class="btn secondary" href="{{ url_for('auth.totp_setup') }}">2FA ni yoqish</a>{% endif %}
+  </div>
+</div>
+{% if has_perm('order:read_own') or has_perm('order:read_table') or has_perm('order:read_all') or has_perm('order:read_kitchen') %}
+<div class="card">
+  <h2>So'nggi buyurtmalar</h2>
+  {% include "orders/_orders_table.html" %}
+</div>
+{% endif %}
+{% endblock %}
