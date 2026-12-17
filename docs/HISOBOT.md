@@ -234,7 +234,7 @@ To'liq sxema: `restoran/schema.sql`.
 
 ## 7. Xavfsizlik testlari (T1–T12)
 
-Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m pytest -v`. **Natija: 36 ta testning hammasi o'tdi.** Jadvaldan keyin testlar natijasi va saytdan olingan dalil skrinshotlari keltirilgan.
+Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m pytest -v`. **Natija: 40 ta testning hammasi o'tdi.** Jadvaldan keyin testlar natijasi va saytdan olingan dalil skrinshotlari keltirilgan.
 
 | № | Ssenariy | Qanday tekshirildi | Kutilgan | Haqiqiy natija | Test |
 |---|---|---|---|---|---|
@@ -251,7 +251,7 @@ Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m 
 | T11 | CSRF | rol o'zgartirish formasi tokensiz yoki soxta token bilan yuboriladi | rad | 400, rol o'zgarmadi | `test_T11_*` |
 | T12 | Variant qoidasini chetlab o'tish | PIN'siz, xato PIN, menejer bo'lmagan tasdiqlovchi, 90% chegirma, `discount_percent` mass assignment, boshqa stol, menejer o'zini o'zi tasdiqlashi, PIN brute-force | qoida buzilmaydi | barcha urinishlar rad etildi | `test_T12_*` |
 
-![Avtomatik testlar natijasi: 36 ta testning hammasi o'tdi](img/screens/t_pytest.jpg)
+![Avtomatik testlar natijasi: 40 ta testning hammasi o'tdi](img/screens/t_pytest.jpg)
 
 ![T1–T3: begona buyurtma (IDOR), admin paneli (vertikal) va boshqa ofitsiant stoli (gorizontal) — server 403 qaytaradi](img/screens/t1_t3_denied.jpg)
 
@@ -274,6 +274,7 @@ Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m 
 | Menejer PIN kodi 6 raqamli, ya'ni brute-force'ga moyil | cheklanmagan urinish | 5 ta xatodan keyin 15 daqiqa blok + audit |
 | Menejer o'zi so'ragan chegirmani o'zi tasdiqlashi mumkin edi | SoD yo'q | `m.id ≠ s.id` tekshiruvi qo'shildi |
 | Kirgan foydalanuvchi parolini o'zgartira olmasdi (faqat email orqali tiklash bor edi) | profilda parolni o'zgartirish yo'q | joriy parol (+2FA) bilan o'zgartirish, boshqa sessiyalar yopiladi; Google akkauntga faqat yaqinda (10 daqiqa) kirgandan keyin parol o'rnatish |
+| SMTP xatosi parol tiklash sahifasida 500 berardi, sekin SMTP esa javob vaqtini uzaytirardi — ikkalasi ham email ro'yxatdan o'tganini oshkor qilardi | xato ushlanmasdi, xat so'rov ichida yuborilardi | xat fon oqimida yuboriladi, xato ushlanib auditga `mail_send / failure` bo'lib yoziladi; javob har doim bir xil |
 
 *(O'z tekshiruvingizda topgan boshqa kamchiliklarni shu jadvalga qo'shing.)*
 
