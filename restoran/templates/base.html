@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Restoran{% endblock %} — Restoran buyurtma tizimi</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="{{ url_for('orders.index') }}">🍽 Restoran</a>
+  <a href="{{ url_for('orders.menu') }}">Menyu</a>
+  {% if current_user %}
+    <a href="{{ url_for('orders.dashboard') }}">Bosh sahifa</a>
+    {% if has_perm('order:read_own') or has_perm('order:read_table') or has_perm('order:read_all') %}
+      <a href="{{ url_for('orders.list_orders') }}">Buyurtmalar</a>{% endif %}
+    {% if has_perm('order:read_kitchen') %}<a href="{{ url_for('orders.kitchen') }}">Oshxona</a>{% endif %}
+    {% if has_perm('table:read_assigned') or has_perm('table:read_all') %}
+      <a href="{{ url_for('orders.tables') }}">Stollar</a>{% endif %}
+    {% if has_perm('user:read') %}<a href="{{ url_for('admin.users') }}">Admin</a>{% endif %}
+    {% if has_perm('audit:read') %}<a href="{{ url_for('admin.audit_log') }}">Audit</a>{% endif %}
+    <span class="spacer"></span>
+    <a href="{{ url_for('auth.account') }}">{{ current_user.full_name }} ({{ roles|sort|join(', ') }})</a>
+    <form method="post" action="{{ url_for('auth.logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="link" type="submit">Chiqish</button>
+    </form>
+  {% else %}
+    <span class="spacer"></span>
+    <a href="{{ url_for('auth.login') }}">Kirish</a>
+    <a href="{{ url_for('auth.register') }}">Ro'yxatdan o'tish</a>
+  {% endif %}
+</header>
+<main>
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}
+    <div class="flash {{ cat }}">{{ msg }}</div>
+  {% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

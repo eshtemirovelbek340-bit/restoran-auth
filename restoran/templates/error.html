@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ code }}{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>{{ code }} — {{ title }}</h1>
+  {% if code == 403 %}<p>Bu amalni bajarishga ruxsatingiz yo'q. Urinish audit jurnaliga yozildi.</p>{% endif %}
+  {% if description and code != 404 %}<p class="muted">{{ description }}</p>{% endif %}
+  <a class="btn secondary" href="{{ url_for('orders.index') }}">Bosh sahifa</a>
+</div>
+{% endblock %}
