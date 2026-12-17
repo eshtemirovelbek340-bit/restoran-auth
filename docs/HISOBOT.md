@@ -234,7 +234,7 @@ To'liq sxema: `restoran/schema.sql`.
 
 ## 7. Xavfsizlik testlari (T1–T12)
 
-Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m pytest -v`. **Natija: 29 ta testning hammasi o'tdi.** Har bir test uchun DevTools/Burp skrinshotlarini qo'shimcha dalil sifatida qo'shing.
+Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m pytest -v`. **Natija: 36 ta testning hammasi o'tdi.** Har bir test uchun DevTools/Burp skrinshotlarini qo'shimcha dalil sifatida qo'shing.
 
 | № | Ssenariy | Qanday tekshirildi | Kutilgan | Haqiqiy natija | Test |
 |---|---|---|---|---|---|
@@ -259,6 +259,7 @@ Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m 
 | Flask'ning standart sessiyasi imzolangan cookie'da saqlanadi va serverda bekor qilib bo'lmaydi | logout'dan keyin cookie nusxasi ishlashi mumkin edi | server tomonidagi sessiyalar va o'z flash mexanizmi qo'llandi (T7) |
 | Menejer PIN kodi 6 raqamli, ya'ni brute-force'ga moyil | cheklanmagan urinish | 5 ta xatodan keyin 15 daqiqa blok + audit |
 | Menejer o'zi so'ragan chegirmani o'zi tasdiqlashi mumkin edi | SoD yo'q | `m.id ≠ s.id` tekshiruvi qo'shildi |
+| Kirgan foydalanuvchi parolini o'zgartira olmasdi (faqat email orqali tiklash bor edi) | profilda parolni o'zgartirish yo'q | joriy parol (+2FA) bilan o'zgartirish, boshqa sessiyalar yopiladi; Google akkauntga faqat yaqinda (10 daqiqa) kirgandan keyin parol o'rnatish |
 
 *(O'z tekshiruvingizda topgan boshqa kamchiliklarni shu jadvalga qo'shing.)*
 
