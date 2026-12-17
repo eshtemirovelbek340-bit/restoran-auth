@@ -1,0 +1,32 @@
+# Render.com Blueprint: bepul tarifda Flask ilovasi.
+# Maxfiy qiymatlar (sync: false) bu yerda YO'Q - ular Render panelida kiritiladi.
+services:
+  - type: web
+    name: restoran-auth
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    # Har ishga tushishda: jadvallar + demo ma'lumotlar (bepul tarifda disk vaqtinchalik)
+    startCommand: flask --app app seed && gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --timeout 60
+    healthCheckPath: /menu
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: SECRET_KEY
+        generateValue: true          # Render o'zi tasodifiy kalit yaratadi
+      - key: TRUST_PROXY
+        value: "1"                   # Render proxy'si orqasida haqiqiy mijoz IP'si
+      - key: SESSION_COOKIE_SECURE
+        value: "1"
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false                  # https://<servis-nomi>.onrender.com/auth/google/callback
+      - key: DEMO_PASSWORD
+        sync: false
+      - key: DEMO_MANAGER_PIN
+        sync: false

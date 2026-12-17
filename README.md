@@ -41,6 +41,21 @@ Stollar: 1–3 → ofitsiant1, 4–6 → ofitsiant2, 7 → biriktirilmagan.
 
 `SMTP_*` sozlanmagan bo'lsa, xatlar `instance/mail_outbox.log` fayliga yoziladi (dev rejim).
 
+## Bepul serverga joylash (Render.com)
+
+1. https://render.com da GitHub akkaunti orqali ro'yxatdan o'ting (karta talab qilinmaydi).
+2. **New → Blueprint** ni bosing, shu repozitoriyni tanlang. Render `render.yaml` ni o'qiydi.
+3. So'ralgan maxfiy qiymatlarni kiriting:
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
+   - `GOOGLE_REDIRECT_URI` = `https://<servis-nomi>.onrender.com/auth/google/callback`
+   - `DEMO_PASSWORD`, `DEMO_MANAGER_PIN`
+   `SECRET_KEY` ni Render o'zi generatsiya qiladi.
+4. Google Cloud Console → Clients → OAuth client → **Authorized redirect URIs** ga shu
+   `https://<servis-nomi>.onrender.com/auth/google/callback` manzilini qo'shing.
+
+Bepul tarif cheklovlari: 15 daqiqa harakatsizlikdan keyin server uxlaydi (birinchi ochilish ~1 daqiqa);
+disk vaqtinchalik, shuning uchun har ishga tushishda `flask seed` demo ma'lumotlarni qayta yaratadi.
+
 ## Testlar (T1–T12)
 
 ```powershell
