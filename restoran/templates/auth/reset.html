@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Yangi parol{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>Yangi parol o'rnatish</h1>
+  <form method="post" action="{{ url_for('auth.reset', token=token) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="password">Yangi parol (kamida 10 belgi)</label>
+    <input id="password" name="password" type="password" required minlength="10" autocomplete="new-password">
+    <label for="confirm">Takrorlang</label>
+    <input id="confirm" name="confirm" type="password" required minlength="10" autocomplete="new-password">
+    <p class="mt"><button type="submit">Saqlash</button></p>
+  </form>
+</div>
+{% endblock %}

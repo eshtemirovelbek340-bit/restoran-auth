@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Ro'yxatdan o'tish{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>Ro'yxatdan o'tish</h1>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="full_name">Ism familiya</label>
+    <input id="full_name" name="full_name" type="text" value="{{ full_name or '' }}" required maxlength="100">
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" value="{{ email or '' }}" required autocomplete="username">
+    <label for="password">Parol (kamida 10 belgi)</label>
+    <input id="password" name="password" type="password" required minlength="10" autocomplete="new-password">
+    <label for="confirm">Parolni takrorlang</label>
+    <input id="confirm" name="confirm" type="password" required minlength="10" autocomplete="new-password">
+    <p class="muted">Keng tarqalgan parollar qabul qilinmaydi. Yangi akkaunt "mijoz" roli bilan yaratiladi.</p>
+    <button type="submit">Ro'yxatdan o'tish</button>
+  </form>
+  <p class="mt"><a class="btn google" href="{{ url_for('auth.google_start') }}">Google bilan kirish</a></p>
+</div>
+{% endblock %}

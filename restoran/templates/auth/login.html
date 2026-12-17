@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Kirish{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>Kirish</h1>
+  <form method="post" action="{{ url_for('auth.login') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ next or '' }}">
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" value="{{ email or '' }}" required autocomplete="username">
+    <label for="password">Parol</label>
+    <input id="password" name="password" type="password" required autocomplete="current-password">
+    <p class="row mt"><button type="submit">Kirish</button> <a href="{{ url_for('auth.forgot') }}">Parolni unutdingizmi?</a></p>
+  </form>
+  <hr>
+  <a class="btn google" href="{{ url_for('auth.google_start', next=next) }}">Google bilan kirish</a>
+  <p class="muted mt">Akkauntingiz yo'qmi? <a href="{{ url_for('auth.register') }}">Ro'yxatdan o'ting</a></p>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}2FA{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>Ikki faktorli tekshiruv</h1>
+  <p>Google Authenticator ilovasidagi 6 xonali kodni yoki zaxira kodni (masalan <code>ab12c-3de45</code>) kiriting.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="code">Kod</label>
+    <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" autofocus>
+    <p class="mt"><button type="submit">Tasdiqlash</button></p>
+  </form>
+</div>
+{% endblock %}

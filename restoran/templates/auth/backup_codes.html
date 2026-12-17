@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Zaxira kodlar{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>Zaxira kodlar</h1>
+  <p>Bu kodlar <b>faqat hozir bir marta</b> ko'rsatiladi. Ularni xavfsiz joyda saqlang. Har bir kod bir marta ishlatiladi.</p>
+  <ul class="codes">{% for c in codes %}<li>{{ c }}</li>{% endfor %}</ul>
+  <a class="btn" href="{{ url_for('auth.account') }}">Saqladim</a>
+</div>
+{% endblock %}

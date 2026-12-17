@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Akkauntni bog'lash{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>Google akkauntni bog'lash</h1>
+  <p><b>{{ email }}</b> manzili bilan tizimda allaqachon akkaunt bor. Google akkauntini unga bog'lash uchun
+     shu akkauntning parolini kiriting. Faqat email mos kelgani uchun avtomatik bog'lanmaydi.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="password">Akkaunt paroli</label>
+    <input id="password" name="password" type="password" required autocomplete="current-password">
+    <p class="row mt">
+      <button type="submit" name="action" value="link">Bog'lash va kirish</button>
+      <button type="submit" name="action" value="cancel" class="secondary" formnovalidate>Bekor qilish</button>
+    </p>
+  </form>
+</div>
+{% endblock %}
