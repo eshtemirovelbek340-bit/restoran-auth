@@ -322,9 +322,15 @@ def forgot():
                        (user["id"], sha256_hex(token), expires))
             db.commit()
             link = url_for("auth.reset", token=token, _external=True)
-            send_mail(email, "Parolni tiklash",
-                      f"Parolni tiklash havolasi ({RESET_TOKEN_MINUTES} daqiqa amal qiladi, bir martalik):\n{link}\n\n"
-                      "Agar so'rovni siz yubormagan bo'lsangiz, bu xatni e'tiborsiz qoldiring.")
+            try:
+                send_mail(email, "Parolni tiklash",
+                          f"Parolni tiklash havolasi ({RESET_TOKEN_MINUTES} daqiqa amal qiladi, bir martalik):\n{link}\n\n"
+                          "Agar so'rovni siz yubormagan bo'lsangiz, bu xatni e'tiborsiz qoldiring.",
+                          user_id=user["id"], resource=f"user:{user['id']}")
+            except Exception as e:      # xato javobda ko'rinmasin: aks holda email mavjudligi oshkor bo'ladi
+                current_app.logger.warning("Tiklash xati yuborilmadi: %s", type(e).__name__)
+                audit("mail_send", resource=f"user:{user['id']}", result="failure",
+                      details=f"error:{type(e).__name__}", user_id=user["id"], email=email)
             audit("password_reset_request", resource=f"user:{user['id']}", user_id=user["id"], email=email)
         else:
             audit("password_reset_request", resource="unknown", result="failure", email=email)

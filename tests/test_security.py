@@ -555,3 +555,72 @@ def test_google_only_user_sets_password_only_after_recent_login(app, browser, mo
     _google_flow(b, monkeypatch, lambda n: make_token(good, nonce=n), FakeJWKS(good.public_key()))
     assert b.post("/account/password", {"password": NEW_PW, "confirm": NEW_PW}).status_code == 302
     assert browser().login("yangi.mijoz@gmail.com", NEW_PW).status_code == 302
+
+
+# --------------------------------------------------------------------------- Parol tiklash: SMTP xatolari
+class FakeSMTP:
+    """smtplib.SMTP o'rnini bosuvchi: yuborilgan xatlarni yig'adi yoki ataylab xato beradi."""
+    sent, fail, delay = [], None, 0
+
+    def __init__(self, host, port, timeout=None):
+        if FakeSMTP.delay:
+            time.sleep(FakeSMTP.delay)
+        if FakeSMTP.fail:
+            raise FakeSMTP.fail
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def starttls(self):
+        pass
+
+    def login(self, user, password):
+        pass
+
+    def send_message(self, msg):
+        FakeSMTP.sent.append(msg)
+
+
+@pytest.fixture
+def smtp(app, monkeypatch):
+    import smtplib
+    FakeSMTP.sent, FakeSMTP.fail, FakeSMTP.delay = [], None, 0
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+    app.config.update(SMTP_HOST="smtp.test", SMTP_USER="u", SMTP_PASSWORD="p", MAIL_SYNC=True)
+    return FakeSMTP
+
+
+def test_A10_reset_mail_sent_via_smtp(app, browser, smtp):
+    assert browser().post("/forgot", {"email": M1}).status_code == 302
+    assert len(smtp.sent) == 1 and smtp.sent[0]["To"] == M1
+    assert "/reset/" in smtp.sent[0].get_content()
+
+
+@pytest.mark.parametrize("error", ["OSError", "SMTPAuthenticationError"])
+def test_A10_smtp_failure_does_not_leak_or_crash(app, browser, smtp, error):
+    import smtplib
+    smtp.fail = OSError("Connection refused") if error == "OSError" else smtplib.SMTPAuthenticationError(535, b"bad")
+    b = browser()
+    r1 = b.post("/forgot", {"email": M1})                       # mavjud email, xat yuborilmaydi
+    msg1 = b.get("/login").get_data(as_text=True)
+    r2 = b.post("/forgot", {"email": "yoq@restoran.local"})     # mavjud bo'lmagan email
+    msg2 = b.get("/login").get_data(as_text=True)
+    assert r1.status_code == r2.status_code == 302              # 500 emas, javob bir xil
+    assert "tiklash havolasi yuborildi" in msg1 and "tiklash havolasi yuborildi" in msg2
+    rows = audit_rows(app, "mail_send", "failure")
+    assert rows and rows[-1]["details"] == f"error:{type(smtp.fail).__name__}"
+    with app.app_context():                                     # token va SMTP paroli auditda yo'q (D2)
+        dump = " ".join(str(v) for row in get_db().execute("SELECT * FROM audit_log") for v in row)
+    assert "/reset/" not in dump and "bad" not in dump
+
+
+def test_A10_slow_smtp_does_not_reveal_existing_email_by_timing(app, browser, smtp):
+    app.config["MAIL_SYNC"] = False                             # production rejimi: fon oqimida yuboriladi
+    smtp.delay = 1.5
+    b = browser()
+    t0 = time.monotonic()
+    assert b.post("/forgot", {"email": M1}).status_code == 302
+    assert time.monotonic() - t0 < 1.0                          # javob SMTP'ni kutmaydi
