@@ -1,6 +1,6 @@
 # Hisobot: Restoran buyurtma tizimida autentifikatsiya va avtorizatsiya
 
-**Fan:** Foydalanishlarni boshqarish  **Variant:** 20  **Talaba:** ____________________  **Guruh:** AMIT-KUN-AX-UZ-2402
+**Fan:** Foydalanishlarni boshqarish  **Variant:** 20  **Talaba:** Eshtemirov Elbek Akbar o'g'li  **Guruh:** AMIT-KUN-AX-UZ-2402
 
 ---
 
@@ -55,11 +55,12 @@ Manba: `restoran/db.py` → `ROLE_PERMISSIONS`. Matritsa bazadagi `role_permissi
 ## 3. ABAC qoidasi (C4) — formal yozuv
 
 ```
-ruxsat(foydalanuvchi u, amal = update, buyurtma o) =
-      ( 'order:update_all' ∈ ruxsatlar(u)  ∧  o.status ∉ {paid, cancelled} )               -- menejer
+ruxsat(u, update, o) =
+      ( 'order:update_all' ∈ ruxsatlar(u)            -- menejer
+        ∧ o.status ∉ {paid, cancelled} )
    ∨  ( 'order:update_table' ∈ ruxsatlar(u)
-        ∧ stol(o).waiter_id = u.id                                                       -- egalik atributi
-        ∧ o.status ∈ {new, preparing} )                                                  -- holat atributi
+        ∧ stol(o).waiter_id = u.id                   -- egalik atributi
+        ∧ o.status ∈ {new, preparing} )              -- holat atributi
 ```
 
 Kod: `restoran/authz.py` → `can_modify_order()`. Bu funksiya har bir o'zgartiruvchi endpointda (`/orders/<id>/items`, `/cancel`) server tomonida chaqiriladi.
@@ -104,7 +105,7 @@ sequenceDiagram
     B->>S: POST TOTP kodi yoki zaxira kod
   end
   S->>S: rotate_session(user) — yangi ID (B2), audit "login"
-  S-->>B: Set-Cookie sid; HttpOnly; Secure; SameSite=Lax
+  S-->>B: Set-Cookie sid (HttpOnly, Secure, SameSite=Lax)
 ```
 
 ### 4.2 Google OAuth 2.0 + PKCE
@@ -138,16 +139,78 @@ sequenceDiagram
 
 ```mermaid
 erDiagram
+  direction LR
+  users {
+    int id PK
+    text email UK
+    text password_hash "Argon2id"
+    text google_sub UK
+    text totp_secret
+    text manager_pin_hash "Argon2id"
+    int failed_logins
+    text locked_until
+    int is_active
+  }
+  roles {
+    int id PK
+    text name UK
+  }
+  permissions {
+    int id PK
+    text name UK "order:update_table"
+  }
+  user_roles {
+    int user_id FK
+    int role_id FK
+  }
+  role_permissions {
+    int role_id FK
+    int permission_id FK
+  }
+  sessions {
+    text id_hash PK "SHA-256(cookie)"
+    int user_id FK
+    text created_at
+    text last_seen
+  }
+  audit_log {
+    int id PK
+    text ts
+    int user_id
+    text action
+    text result
+  }
+  restaurant_tables {
+    int id PK
+    int number UK
+    int waiter_id FK "ABAC atributi"
+  }
+  orders {
+    int id PK
+    int table_id FK
+    int customer_id FK
+    text status
+    int discount_percent
+    int discount_approved_by FK
+  }
+  order_items {
+    int order_id FK
+    int menu_item_id FK
+    int qty
+  }
+  menu_items {
+    int id PK
+    text name
+    int price
+  }
   users ||--o{ user_roles : ""
   roles ||--o{ user_roles : ""
   roles ||--o{ role_permissions : ""
   permissions ||--o{ role_permissions : ""
   users ||--o{ sessions : ""
-  users ||--o{ backup_codes : ""
-  users ||--o{ password_resets : ""
-  users ||--o{ restaurant_tables : "waiter_id"
+  users ||--o{ restaurant_tables : "ofitsiant"
   restaurant_tables ||--o{ orders : ""
-  users ||--o{ orders : "customer_id / created_by / discount_approved_by"
+  users ||--o{ orders : "mijoz / tasdiqlovchi"
   orders ||--|{ order_items : ""
   menu_items ||--o{ order_items : ""
 ```
