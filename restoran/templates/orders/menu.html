@@ -15,7 +15,15 @@
   <div class="menu-grid">
     {% for i in visible %}
     <div class="dish {{ '' if i.available else 'off' }}">
+      {% set img = images.get(i.name) %}
+      {% if img %}
+      <figure class="dish-photo">
+        <img src="{{ url_for('static', filename='img/menu/' ~ img ~ '.jpg') }}" alt="{{ i.name }}" loading="lazy" width="600" height="450">
+        {% set c = credits.get(img) %}{% if c %}<figcaption><a href="{{ c.source }}" target="_blank" rel="noopener noreferrer">© {{ c.author }}, {{ c.license }}</a></figcaption>{% endif %}
+      </figure>
+      {% else %}
       <span class="dish-ico">{{ icons.get(cat, '🍽') }}</span>
+      {% endif %}
       <span class="dish-name">{{ i.name }}</span>
       <span class="dish-price">{{ i.price|som }}</span>
       {% if has_perm('menu:manage') %}
@@ -28,6 +36,8 @@
   </div>
   {% endif %}
 {% endfor %}
+
+<p class="hint mt">Rasmlar: <a href="https://commons.wikimedia.org" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a>, erkin litsenziyalar (CC BY-SA / CC0). Muallif har bir rasm ostida ko'rsatilgan.</p>
 
 {% if has_perm('menu:manage') %}
 <div class="card narrow mt">

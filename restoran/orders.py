@@ -22,6 +22,25 @@ PIN_MAX_FAILED = 5
 PIN_LOCK_MINUTES = 15
 WEAK_PINS = {"000000", "111111", "123456", "654321", "121212", "123123", "999999", "112233"}
 
+# Menyu rasmlari: static/img/menu/<fayl>.jpg (Wikimedia Commons, mualliflar - credits.json).
+# Rasm o'z serverimizda saqlanadi, shuning uchun CSP "img-src 'self'" o'zgarmaydi.
+DISH_IMAGES = {
+    "Osh (to'y oshi)": "osh", "Lag'mon": "lagmon", "Manti (5 dona)": "manti",
+    "Shashlik (qo'y go'shti)": "shashlik", "Achchiq-chuchuk salat": "salat", "Sho'rva": "shorva",
+    "Ko'k choy (choynak)": "choy", "Non": "non",
+}
+_credits_cache = None
+
+
+def dish_credits():
+    global _credits_cache
+    if _credits_cache is None:
+        import json, os
+        path = os.path.join(bp.root_path, "static", "img", "menu", "credits.json")
+        with open(path, encoding="utf-8") as fh:
+            _credits_cache = json.load(fh)
+    return _credits_cache
+
 
 # ---------------------------------------------------------------------------
 # Yordamchilar
@@ -104,7 +123,7 @@ def index():
 def menu():
     # Anonim mehmon ham menyuni ko'radi (faqat o'qish)
     items = get_db().execute("SELECT * FROM menu_items ORDER BY category, name").fetchall()
-    return render_template("orders/menu.html", items=items)
+    return render_template("orders/menu.html", items=items, images=DISH_IMAGES, credits=dish_credits())
 
 
 @bp.route("/dashboard")
