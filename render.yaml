@@ -30,3 +30,7 @@ services:
         sync: false
       - key: DEMO_MANAGER_PIN
         sync: false
+      - key: BREVO_API_KEY
+        sync: false                  # bepul tarifda SMTP portlari yopiq -> xat Brevo HTTPS API orqali
+      - key: MAIL_FROM
+        sync: false                  # Restoran buyurtma tizimi <Brevo'da tasdiqlangan manzil>

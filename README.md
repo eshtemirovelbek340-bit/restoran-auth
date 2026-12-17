@@ -41,6 +41,8 @@ Stollar: 1–3 → ofitsiant1, 4–6 → ofitsiant2, 7 → biriktirilmagan.
 
 `SMTP_*` sozlanmagan bo'lsa, xatlar `instance/mail_outbox.log` fayliga yoziladi (dev rejim).
 
+Xat yuborish yo'li: `BREVO_API_KEY` bo'lsa Brevo HTTPS API, aks holda `SMTP_*`, ikkalasi ham bo'lmasa fayl. Render bepul tarifi SMTP portlarini (25/465/587) bloklaydi, shuning uchun saytda Brevo ishlatiladi: brevo.com da bepul akkaunt oching, **Senders** bo'limida `MAIL_FROM` manzilini tasdiqlang, **SMTP & API → API Keys** dan kalit yarating va uni Render'da `BREVO_API_KEY` ga kiriting.
+
 ## Bepul serverga joylash (Render.com)
 
 1. https://render.com da GitHub akkaunti orqali ro'yxatdan o'ting (karta talab qilinmaydi).

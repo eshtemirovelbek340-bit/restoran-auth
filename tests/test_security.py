@@ -763,3 +763,53 @@ def test_A9_backup_code_accepted_without_dash_and_only_once(app, browser):
     b2 = browser()
     b2.login(M1)
     assert b2.post("/login/2fa", {"code": codes[0]}).status_code == 401
+
+
+# --------------------------------------------------------------------------- Brevo HTTPS API
+class FakeResp:
+    def __init__(self, code):
+        self.status_code = code
+
+
+@pytest.fixture
+def brevo(app, monkeypatch):
+    import requests
+    calls = {"sent": [], "code": 201, "exc": None}
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        if calls["exc"]:
+            raise calls["exc"]
+        calls["sent"].append({"url": url, "json": json, "headers": headers})
+        return FakeResp(calls["code"])
+    monkeypatch.setattr(requests, "post", fake_post)
+    app.config.update(BREVO_API_KEY="test-kalit", MAIL_SYNC=True,
+                      MAIL_FROM="Restoran buyurtma tizimi <bot@example.com>", SMTP_HOST="")
+    return calls
+
+
+def test_A10_reset_mail_sent_via_brevo_api(app, browser, brevo):
+    assert browser().post("/forgot", {"email": M1}).status_code == 302
+    assert len(brevo["sent"]) == 1
+    sent = brevo["sent"][0]
+    assert sent["url"].startswith("https://api.brevo.com/")
+    assert sent["headers"]["api-key"] == "test-kalit"
+    assert sent["json"]["sender"] == {"name": "Restoran buyurtma tizimi", "email": "bot@example.com"}
+    assert sent["json"]["to"] == [{"email": M1}] and "/reset/" in sent["json"]["textContent"]
+
+
+@pytest.mark.parametrize("mode", ["http401", "timeout"])
+def test_A10_brevo_failure_audited_without_leak(app, browser, brevo, mode):
+    import requests
+    if mode == "http401":
+        brevo["code"] = 401
+    else:
+        brevo["exc"] = requests.Timeout("timeout")
+    b = browser()
+    r1 = b.post("/forgot", {"email": M1})
+    r2 = b.post("/forgot", {"email": "yoq@restoran.local"})
+    assert r1.status_code == r2.status_code == 302
+    rows = audit_rows(app, "mail_send", "failure")
+    assert rows and rows[-1]["details"] in ("error:MailApiError", "error:Timeout")
+    with app.app_context():
+        dump = " ".join(str(v) for row in get_db().execute("SELECT * FROM audit_log") for v in row)
+    assert "test-kalit" not in dump and "/reset/" not in dump

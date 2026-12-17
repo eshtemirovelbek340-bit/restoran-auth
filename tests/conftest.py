@@ -18,6 +18,8 @@ def app(tmp_path):
         "GOOGLE_CLIENT_ID": "test-client-id.apps.googleusercontent.com",
         "GOOGLE_CLIENT_SECRET": "test-secret",
         "GOOGLE_REDIRECT_URI": "http://localhost/auth/google/callback",
+        # Testlar hech qachon haqiqiy pochta yubormaydi: .env dagi SMTP/Brevo sozlamalari o'chiriladi
+        "SMTP_HOST": "", "SMTP_USER": "", "SMTP_PASSWORD": "", "BREVO_API_KEY": "",
     })
     with app.app_context():
         init_db()

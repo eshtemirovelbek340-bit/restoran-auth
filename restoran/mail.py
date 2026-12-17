@@ -6,11 +6,20 @@ SMTP orqali yuborish fon oqimida bajariladi:
   * javob vaqti xat yuborilgan-yuborilmaganiga bog'liq bo'lmaydi (email mavjudligi vaqt orqali sizmaydi);
   * SMTP xatosi foydalanuvchiga 500 bo'lib chiqmaydi - u ushlanadi, logga va audit jurnaliga yoziladi.
 MAIL_SYNC=True (testlarda) bo'lsa, xat shu so'rov ichida yuboriladi.
+
+Yuborish yo'li (birinchi sozlangani):
+  1. BREVO_API_KEY  - Brevo HTTPS API (443-port). Render bepul tarifi SMTP portlarini (25/465/587)
+                      bloklagani uchun saytda shu yo'l ishlatiladi.
+  2. SMTP_HOST      - oddiy SMTP (masalan, lokal kompyuterda Gmail).
+  3. hech biri      - instance/mail_outbox.log (dev rejim).
 """
 import os
 import smtplib
 import threading
 from email.message import EmailMessage
+from email.utils import parseaddr
+
+import requests
 
 from flask import current_app, request
 
@@ -46,21 +55,48 @@ def _smtp_send(app, msg: EmailMessage, meta: dict):
         _record_failure(app, meta, e)
 
 
+BREVO_URL = "https://api.brevo.com/v3/smtp/email"
+
+
+class MailApiError(Exception):
+    """Brevo API xato holat kodi qaytardi."""
+
+
+def _brevo_send(app, payload: dict, meta: dict):
+    try:
+        r = requests.post(BREVO_URL, json=payload, timeout=10,
+                          headers={"api-key": app.config["BREVO_API_KEY"], "accept": "application/json"})
+        if r.status_code >= 300:
+            # Javob matni logga yozilmaydi (unda so'rov tafsilotlari bo'lishi mumkin) - faqat holat kodi
+            raise MailApiError(f"HTTP {r.status_code}")
+    except (requests.RequestException, MailApiError) as e:
+        _record_failure(app, meta, e)
+
+
+def _dispatch(target, args):
+    if current_app.config.get("MAIL_SYNC"):
+        target(*args)
+    else:
+        threading.Thread(target=target, args=args, daemon=True).start()
+
+
 def send_mail(to: str, subject: str, body: str, user_id=None, resource: str | None = None):
     cfg = current_app.config
+    meta = {"user_id": user_id, "email": to, "resource": resource,
+            "ip": request.remote_addr if request else None}
+    if cfg.get("BREVO_API_KEY"):
+        name, addr = parseaddr(cfg["MAIL_FROM"])
+        payload = {"sender": {"name": name or "Restoran buyurtma tizimi", "email": addr},
+                   "to": [{"email": to}], "subject": subject, "textContent": body}
+        _dispatch(_brevo_send, (current_app._get_current_object(), payload, meta))
+        return
     if cfg.get("SMTP_HOST"):
         msg = EmailMessage()
         msg["From"] = cfg["MAIL_FROM"]
         msg["To"] = to
         msg["Subject"] = subject
         msg.set_content(body)
-        app = current_app._get_current_object()
-        meta = {"user_id": user_id, "email": to, "resource": resource,
-                "ip": request.remote_addr if request else None}
-        if cfg.get("MAIL_SYNC"):
-            _smtp_send(app, msg, meta)
-        else:
-            threading.Thread(target=_smtp_send, args=(app, msg, meta), daemon=True).start()
+        _dispatch(_smtp_send, (current_app._get_current_object(), msg, meta))
         return
     os.makedirs(current_app.instance_path, exist_ok=True)
     path = os.path.join(current_app.instance_path, "mail_outbox.log")

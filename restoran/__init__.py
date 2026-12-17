@@ -30,6 +30,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         SMTP_USER=os.environ.get("SMTP_USER", ""),
         SMTP_PASSWORD=os.environ.get("SMTP_PASSWORD", ""),
         MAIL_FROM=os.environ.get("MAIL_FROM", "no-reply@restoran.local"),
+        BREVO_API_KEY=os.environ.get("BREVO_API_KEY", ""),     # faqat .env / Render dan (D2)
         MAX_CONTENT_LENGTH=64 * 1024,
     )
     if test_config:
