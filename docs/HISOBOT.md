@@ -234,7 +234,7 @@ To'liq sxema: `restoran/schema.sql`.
 
 ## 7. Xavfsizlik testlari (T1–T12)
 
-Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m pytest -v`. **Natija: 40 ta testning hammasi o'tdi.** Jadvaldan keyin testlar natijasi va saytdan olingan dalil skrinshotlari keltirilgan.
+Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m pytest -v`. **Natija: 47 ta testning hammasi o'tdi.** Jadvaldan keyin testlar natijasi va saytdan olingan dalil skrinshotlari keltirilgan.
 
 | № | Ssenariy | Qanday tekshirildi | Kutilgan | Haqiqiy natija | Test |
 |---|---|---|---|---|---|
@@ -251,7 +251,7 @@ Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m 
 | T11 | CSRF | rol o'zgartirish formasi tokensiz yoki soxta token bilan yuboriladi | rad | 400, rol o'zgarmadi | `test_T11_*` |
 | T12 | Variant qoidasini chetlab o'tish | PIN'siz, xato PIN, menejer bo'lmagan tasdiqlovchi, 90% chegirma, `discount_percent` mass assignment, boshqa stol, menejer o'zini o'zi tasdiqlashi, PIN brute-force | qoida buzilmaydi | barcha urinishlar rad etildi | `test_T12_*` |
 
-![Avtomatik testlar natijasi: 40 ta testning hammasi o'tdi](img/screens/t_pytest.jpg)
+![Avtomatik testlar natijasi: 47 ta testning hammasi o'tdi](img/screens/t_pytest.jpg)
 
 ![T1–T3: begona buyurtma (IDOR), admin paneli (vertikal) va boshqa ofitsiant stoli (gorizontal) — server 403 qaytaradi](img/screens/t1_t3_denied.jpg)
 
@@ -275,12 +275,17 @@ Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m 
 | Menejer o'zi so'ragan chegirmani o'zi tasdiqlashi mumkin edi | SoD yo'q | `m.id ≠ s.id` tekshiruvi qo'shildi |
 | Kirgan foydalanuvchi parolini o'zgartira olmasdi (faqat email orqali tiklash bor edi) | profilda parolni o'zgartirish yo'q | joriy parol (+2FA) bilan o'zgartirish, boshqa sessiyalar yopiladi; Google akkauntga faqat yaqinda (10 daqiqa) kirgandan keyin parol o'rnatish |
 | SMTP xatosi parol tiklash sahifasida 500 berardi, sekin SMTP esa javob vaqtini uzaytirardi — ikkalasi ham email ro'yxatdan o'tganini oshkor qilardi | xato ushlanmasdi, xat so'rov ichida yuborilardi | xat fon oqimida yuboriladi, xato ushlanib auditga `mail_send / failure` bo'lib yoziladi; javob har doim bir xil |
+| Zaxira kodlarni qayta yaratish va 2FA'ni o'chirishda noto'g'ri TOTP kodlari hisoblanmasdi — o'g'irlangan sessiya bilan kodni cheksiz taxmin qilib, yangi zaxira kodlarni olish mumkin edi | urinishlar soni cheklanmagan | har bir xato kirishdagi hisoblagichga qo'shiladi, 5 tadan keyin 15 daqiqa blok, audit |
+| Parolsiz (Google) foydalanuvchi 2FA'ni o'chira olmasdi | parol talab qilinardi | TOTP kodi + so'nggi 10 daqiqada Google orqali kirgan bo'lish |
+| 2FA yoqilganda/o'chirilganda boshqa sessiyalar ochiq qolardi | o'g'irlangan sessiya ishlayverardi | boshqa sessiyalar yopiladi, joriy sessiyaga yangi ID |
+| Bir xil TOTP kodi yoki zaxira kod parallel ikki so'rovda ikki marta o'tishi mumkin edi | tekshirish va belgilash alohida | atomar `UPDATE ... WHERE` (faqat bitta so'rov o'tadi) |
 
 *(O'z tekshiruvingizda topgan boshqa kamchiliklarni shu jadvalga qo'shing.)*
 
 ## 9. Xulosa: cheklovlar va yaxshilash yo'llari
 
 - **B5:** JWT ishlatilmagan, chunki server tomonidagi sessiya darhol bekor qilinadi (logout, bloklash, parol o'zgarishi). Mobil ilova kerak bo'lsa, qisqa muddatli access token va refresh token rotatsiyasini qo'shish mumkin.
+- TOTP maxfiy kaliti bazada ochiq saqlanadi (ko'p tizimlarda shunday). Kuchliroq variant: uni server kaliti bilan shifrlash (masalan, AES-GCM, kalit `.env` da), shunda faqat baza o'g'irlansa 2FA kodlarini yasab bo'lmaydi.
 - Brute-force hisoblagichi SQLite'da saqlanadi. Bir nechta server bo'lsa, Redis kabi umumiy omborga o'tkazish kerak.
 - Audit jurnalini o'zgartirishdan himoya qilish uchun yozuvlarni xesh-zanjir bilan bog'lash yoki alohida faqat-qo'shish (append-only) omborga yuborish mumkin.
 - Menejer PIN kodi umumiy qurilmada kiritiladi. Kuchliroq variant: menejerning o'z telefonidagi TOTP yoki push-tasdiqlash.
