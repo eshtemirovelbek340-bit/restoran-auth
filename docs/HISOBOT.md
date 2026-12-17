@@ -234,7 +234,7 @@ To'liq sxema: `restoran/schema.sql`.
 
 ## 7. Xavfsizlik testlari (T1–T12)
 
-Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m pytest -v`. **Natija: 47 ta testning hammasi o'tdi.** Jadvaldan keyin testlar natijasi va saytdan olingan dalil skrinshotlari keltirilgan.
+Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m pytest -v`. **Natija: 53 ta testning hammasi o'tdi.** Jadvaldan keyin testlar natijasi va saytdan olingan dalil skrinshotlari keltirilgan.
 
 | № | Ssenariy | Qanday tekshirildi | Kutilgan | Haqiqiy natija | Test |
 |---|---|---|---|---|---|
@@ -251,7 +251,7 @@ Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m 
 | T11 | CSRF | rol o'zgartirish formasi tokensiz yoki soxta token bilan yuboriladi | rad | 400, rol o'zgarmadi | `test_T11_*` |
 | T12 | Variant qoidasini chetlab o'tish | PIN'siz, xato PIN, menejer bo'lmagan tasdiqlovchi, 90% chegirma, `discount_percent` mass assignment, boshqa stol, menejer o'zini o'zi tasdiqlashi, PIN brute-force | qoida buzilmaydi | barcha urinishlar rad etildi | `test_T12_*` |
 
-![Avtomatik testlar natijasi: 47 ta testning hammasi o'tdi](img/screens/t_pytest.jpg)
+![Avtomatik testlar natijasi: 53 ta testning hammasi o'tdi](img/screens/t_pytest.jpg)
 
 ![T1–T3: begona buyurtma (IDOR), admin paneli (vertikal) va boshqa ofitsiant stoli (gorizontal) — server 403 qaytaradi](img/screens/t1_t3_denied.jpg)
 
@@ -279,6 +279,7 @@ Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m 
 | Parolsiz (Google) foydalanuvchi 2FA'ni o'chira olmasdi | parol talab qilinardi | TOTP kodi + so'nggi 10 daqiqada Google orqali kirgan bo'lish |
 | 2FA yoqilganda/o'chirilganda boshqa sessiyalar ochiq qolardi | o'g'irlangan sessiya ishlayverardi | boshqa sessiyalar yopiladi, joriy sessiyaga yangi ID |
 | Bir xil TOTP kodi yoki zaxira kod parallel ikki so'rovda ikki marta o'tishi mumkin edi | tekshirish va belgilash alohida | atomar `UPDATE ... WHERE` (faqat bitta so'rov o'tadi) |
+| Admin «Berish» tugmasi rolni almashtirmay qo'shardi — eski rol saqlanib, huquqlar yig'ilardi (mijoz+ofitsiant, menejer+admin), oxirgi rol olinsa foydalanuvchi rolsiz qolardi | `INSERT OR IGNORE` (rol qo'shiladi) | «Tayinlash»: eski rollar o'chirilib, bitta yangi rol qo'yiladi; foydalanuvchi sessiyalari yopiladi; auditga `eski->yangi` yoziladi |
 
 *(O'z tekshiruvingizda topgan boshqa kamchiliklarni shu jadvalga qo'shing.)*
 

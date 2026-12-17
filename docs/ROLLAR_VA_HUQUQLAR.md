@@ -132,7 +132,7 @@ Ruxsatlar: `user:read`, `user:block`, `role:assign`, `session:manage`, `audit:re
 **Qila oladi:**
 
 - Barcha foydalanuvchilarni ko'rish.
-- **Rol berish va olish.**
+- **Rol tayinlash.** Tanlangan rol eskisining **o'rniga** qo'yiladi — foydalanuvchida har doim bitta rol bo'ladi. Rol o'zgargach, foydalanuvchining ochiq sessiyalari yopiladi va u qayta kiradi.
 - Foydalanuvchini **bloklash yoki blokdan chiqarish.** Bloklangan foydalanuvchining barcha sessiyalari darhol yopiladi.
 - **Faol sessiyalarni** ko'rish va istalganini bekor qilish (majburan chiqarish).
 - Audit jurnalini filtrlar bilan ko'rish: hammasi, muvaffaqiyatli, xato, rad etilgan.
