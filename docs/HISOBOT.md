@@ -234,7 +234,7 @@ To'liq sxema: `restoran/schema.sql`.
 
 ## 7. Xavfsizlik testlari (T1–T12)
 
-Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m pytest -v`. **Natija: 36 ta testning hammasi o'tdi.** Har bir test uchun DevTools/Burp skrinshotlarini qo'shimcha dalil sifatida qo'shing.
+Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m pytest -v`. **Natija: 36 ta testning hammasi o'tdi.** Jadvaldan keyin testlar natijasi va saytdan olingan dalil skrinshotlari keltirilgan.
 
 | № | Ssenariy | Qanday tekshirildi | Kutilgan | Haqiqiy natija | Test |
 |---|---|---|---|---|---|
@@ -250,6 +250,20 @@ Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m 
 | T10 | Open redirect | `next=https://evil.com`, `//evil.com`, `/\evil.com` | faqat ichki manzil | /dashboard ga yo'naltirildi | `test_T10_*` |
 | T11 | CSRF | rol o'zgartirish formasi tokensiz yoki soxta token bilan yuboriladi | rad | 400, rol o'zgarmadi | `test_T11_*` |
 | T12 | Variant qoidasini chetlab o'tish | PIN'siz, xato PIN, menejer bo'lmagan tasdiqlovchi, 90% chegirma, `discount_percent` mass assignment, boshqa stol, menejer o'zini o'zi tasdiqlashi, PIN brute-force | qoida buzilmaydi | barcha urinishlar rad etildi | `test_T12_*` |
+
+![Avtomatik testlar natijasi: 36 ta testning hammasi o'tdi](img/screens/t_pytest.jpg)
+
+![T1–T3: begona buyurtma (IDOR), admin paneli (vertikal) va boshqa ofitsiant stoli (gorizontal) — server 403 qaytaradi](img/screens/t1_t3_denied.jpg)
+
+![T1–T3 urinishlari audit jurnalida «access_denied» sifatida yozilgan](img/screens/t_audit_denied.jpg)
+
+![T5: 5 ta noto'g'ri paroldan keyin akkaunt 15 daqiqaga bloklandi](img/screens/t5_bruteforce.jpg)
+
+![T12: noto'g'ri menejer PIN kodi bilan chegirma qo'llanmadi](img/screens/t12_wrong_pin.jpg)
+
+![Variant vazifasi: to'g'ri PIN bilan menejer tasdiqlagan 10% chegirma](img/screens/ui_discount_ok.jpg)
+
+![B1, B2, D2: ishlab turgan saytning (Render) xavfsizlik sarlavhalari va cookie bayroqlari](img/screens/t_headers.jpg)
 
 ## 8. Topilgan kamchiliklar va tuzatishlar (oldin → keyin)
 
@@ -270,3 +284,37 @@ Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m 
 - Audit jurnalini o'zgartirishdan himoya qilish uchun yozuvlarni xesh-zanjir bilan bog'lash yoki alohida faqat-qo'shish (append-only) omborga yuborish mumkin.
 - Menejer PIN kodi umumiy qurilmada kiritiladi. Kuchliroq variant: menejerning o'z telefonidagi TOTP yoki push-tasdiqlash.
 - Production'da HTTPS (HSTS), `__Host-` prefiksli cookie va email tasdiqlash xati qo'shilishi kerak.
+
+## Ilova. Veb-sayt interfeysi (skrinshotlar)
+
+Skrinshotlar ilovaning o'zidan, alohida sinov bazasida turli rollar bilan kirib olingan. Har bir rasm ustida ochilgan manzil va kirgan foydalanuvchi roli ko'rsatilgan. Ishlab turgan versiya: https://restoran-auth.onrender.com
+
+![Kirish sahifasi: email/parol va Google orqali kirish](img/screens/ui_login.jpg)
+
+![Menyu (mehmon uchun ham ochiq, faqat o'qish)](img/screens/ui_menu.jpg)
+
+![Ofitsiantning bosh sahifasi](img/screens/ui_waiter_dashboard.jpg)
+
+![Ofitsiant faqat o'z stollari (1–3) buyurtmalarini ko'radi (ABAC)](img/screens/ui_waiter_orders.jpg)
+
+![Buyurtma sahifasi va menejer PIN kodi bilan chegirma formasi](img/screens/ui_order_view.jpg)
+
+![Oshpaz: oshxona navbati (kanban)](img/screens/ui_kitchen.jpg)
+
+![Menejerning bosh sahifasi](img/screens/ui_manager_dashboard.jpg)
+
+![Menejer: stollarni ofitsiantlarga biriktirish](img/screens/ui_tables.jpg)
+
+![Mijoz faqat o'z buyurtmalarini ko'radi](img/screens/ui_customer_orders.jpg)
+
+![Profil: parolni o'zgartirish, 2FA va faol sessiyalar](img/screens/ui_account.jpg)
+
+![Ikki faktorli autentifikatsiyani yoqish (TOTP, QR kod)](img/screens/ui_2fa_setup.jpg)
+
+![Admin: foydalanuvchilar va rollarni boshqarish](img/screens/ui_admin_users.jpg)
+
+![Admin: ruxsatlar matritsasi (kodda belgilangan rollardan avtomatik)](img/screens/ui_matrix.jpg)
+
+![Admin: faol sessiyalar va ularni bekor qilish](img/screens/ui_sessions.jpg)
+
+![Admin: audit jurnali](img/screens/ui_audit.jpg)

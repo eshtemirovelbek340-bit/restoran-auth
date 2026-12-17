@@ -294,7 +294,8 @@ def build():
     setup(doc)
     title_page(doc)
 
-    img_no = 0
+    img_no = 0          # barcha rasmlar uchun umumiy raqam
+    mermaid_no = 0      # docs/img/d<N>.png
     figure_titles = ["Parol bilan kirish va 2FA oqimi", "Google OAuth 2.0 + PKCE oqimi",
                      "Ma'lumotlar bazasi ER diagrammasi"]
     i = 0
@@ -311,7 +312,7 @@ def build():
         if s.startswith("## "):
             if s.startswith("## 7.") and CODE_FRAGMENTS:
                 code_fragments_section(doc)
-            if not first_h2 and (s.startswith("## 4.") or s.startswith("## 7.")):
+            if not first_h2 and (s.startswith("## 4.") or s.startswith("## 7.") or s.startswith("## Ilova")):
                 doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
             first_h2 = False
             doc.add_heading(s[3:], level=2)
@@ -326,16 +327,34 @@ def build():
                 j += 1
             if lang == "mermaid":
                 img_no += 1
+                mermaid_no += 1
                 p = doc.add_paragraph()
                 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 p.paragraph_format.first_line_indent = Cm(0)
-                p.add_run().add_picture(str(IMG / f"d{img_no}.png"), width=Cm(15.5))
-                cap = centered(doc, f"{img_no}-rasm. {figure_titles[img_no - 1]}", 12, False, 8)
+                p.add_run().add_picture(str(IMG / f"d{mermaid_no}.png"), width=Cm(15.5))
+                cap = centered(doc, f"{img_no}-rasm. {figure_titles[mermaid_no - 1]}", 12, False, 8)
                 cap.runs[0].italic = True
             else:
                 code_block(doc, "\n".join(block))
             i = j + 1
             continue
+        elif s.startswith("!["):                       # skrinshot: ![izoh](yo'l)
+            m = re.match(r"!\[(.*)\]\((.*)\)", s)
+            path = MD.parent / m.group(2)
+            img_no += 1
+            from PIL import Image
+            w, h = Image.open(path).size
+            width = 16.0 if w / h > 1.6 else 14.5
+            if h / w * width > 19.5:                   # baland rasm bir betga sig'sin
+                width = 19.5 * w / h
+            p = doc.add_paragraph()
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.first_line_indent = Cm(0)
+            p.paragraph_format.keep_with_next = True
+            p.paragraph_format.space_before = Pt(6)
+            p.add_run().add_picture(str(path), width=Cm(width))
+            cap = centered(doc, f"{img_no}-rasm. {m.group(1)}", 12, False, 10)
+            cap.runs[0].italic = True
         elif s.startswith("|"):
             rows = []
             while i < len(md) and md[i].strip().startswith("|"):
