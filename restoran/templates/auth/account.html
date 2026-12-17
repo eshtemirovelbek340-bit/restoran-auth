@@ -32,15 +32,17 @@
         <div class="row"><input id="code1" name="code" type="text" inputmode="numeric" maxlength="6" required placeholder="000000">
         <button type="submit" class="secondary">Yangi zaxira kodlar</button></div>
       </form>
-      {% if current_user.password_hash %}
       <hr>
       <form method="post" action="{{ url_for('auth.totp_disable') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if current_user.password_hash %}
         <label for="pw2">Parol</label><input id="pw2" name="password" type="password" required>
+        {% else %}
+        <p class="hint">Parolsiz (Google) akkaunt: 2FA faqat Google orqali kirgandan keyingi 10 daqiqa ichida o'chiriladi.</p>
+        {% endif %}
         <label for="code2">TOTP kodi</label><input id="code2" name="code" type="text" inputmode="numeric" maxlength="6" required>
         <p class="mt"><button type="submit" class="danger">2FA ni o'chirish</button></p>
       </form>
-      {% endif %}
     {% else %}
       <p class="muted">Parolingiz o'g'irlansa ham akkauntingiz himoyalangan bo'ladi. Google Authenticator ilovasi kerak.</p>
       <a class="btn" href="{{ url_for('auth.totp_setup') }}">2FA ni yoqish</a>

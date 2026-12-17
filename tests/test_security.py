@@ -624,3 +624,142 @@ def test_A10_slow_smtp_does_not_reveal_existing_email_by_timing(app, browser, sm
     t0 = time.monotonic()
     assert b.post("/forgot", {"email": M1}).status_code == 302
     assert time.monotonic() - t0 < 1.0                          # javob SMTP'ni kutmaydi
+
+
+# --------------------------------------------------------------------------- 2FA tuzatishlari
+def _enable_totp(app, email):
+    secret = pyotp.random_base32()
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET totp_secret=?, totp_last_step=NULL WHERE email=?", (secret, email))
+        db.commit()
+    return secret
+
+
+def _login_with_totp(browser, email, secret):
+    b = browser()
+    b.login(email)
+    assert b.post("/login/2fa", {"code": pyotp.TOTP(secret).now()}).status_code == 302
+    return b
+
+
+def _user_row(app, email):
+    with app.app_context():
+        return get_db().execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+
+
+def _wrong_code(secret):
+    now = {pyotp.TOTP(secret).at(time.time() + d) for d in (-30, 0, 30)}
+    return next(c for c in (f"{i:06d}" for i in range(1000)) if c not in now)
+
+
+def test_A9_regenerate_backup_codes_bruteforce_locked(app, browser):
+    secret = _enable_totp(app, M1)
+    b = _login_with_totp(browser, M1, secret)
+    with app.app_context():
+        before = [r[0] for r in get_db().execute("SELECT code_hash FROM backup_codes WHERE user_id=?", (uid(app, M1),))]
+    bad = _wrong_code(secret)
+    for _ in range(5):
+        b.post("/account/2fa/backup-codes", {"code": bad})
+    assert _user_row(app, M1)["locked_until"]                  # 5 ta xatodan keyin blok (hisoblagich nolga qaytadi)
+    # blok davrida to'g'ri kod ham rad etiladi
+    r = b.post("/account/2fa/backup-codes", {"code": pyotp.TOTP(secret).now()})
+    assert r.status_code == 302 and "Zaxira" not in r.get_data(as_text=True)
+    with app.app_context():
+        after = [r[0] for r in get_db().execute("SELECT code_hash FROM backup_codes WHERE user_id=?", (uid(app, M1),))]
+    assert after == before                                      # kodlar almashtirilmadi
+    assert audit_rows(app, "backup_codes_regenerate", "failure")
+    assert audit_rows(app, "backup_codes_regenerate", "denied")
+
+
+def test_A9_disable_2fa_wrong_codes_count_as_failed_logins(app, browser):
+    secret = _enable_totp(app, M1)
+    b = _login_with_totp(browser, M1, secret)
+    bad = _wrong_code(secret)
+    for _ in range(5):
+        b.post("/account/2fa/disable", {"password": PASSWORD, "code": bad})
+    assert _user_row(app, M1)["locked_until"]
+    assert _user_row(app, M1)["totp_secret"] == secret          # 2FA o'chmadi
+
+
+def test_A9_enabling_2fa_closes_other_sessions(app, browser):
+    import json
+    from restoran.security import sha256_hex
+    phone, laptop = browser(), browser()
+    phone.login(M1)
+    laptop.login(M1)
+    assert laptop.get("/account/2fa/setup").status_code == 200
+    with app.app_context():
+        data = json.loads(get_db().execute("SELECT data FROM sessions WHERE id_hash=?",
+                                           (sha256_hex(laptop.cookie()),)).fetchone()["data"])
+    before = laptop.cookie()
+    r = laptop.post("/account/2fa/setup", {"code": pyotp.TOTP(data["totp_setup_secret"]).now()})
+    assert r.status_code == 200 and _user_row(app, M1)["totp_secret"]
+    assert laptop.cookie() != before and laptop.get("/dashboard").status_code == 200
+    assert phone.get("/dashboard").status_code == 302           # eski (ehtimol o'g'irlangan) sessiya yopildi
+
+
+def test_A9_disabling_2fa_closes_other_sessions(app, browser):
+    secret = _enable_totp(app, M1)
+    phone = _login_with_totp(browser, M1, secret)
+    with app.app_context():                                     # keyingi kod oynasini kutmaslik uchun
+        get_db().execute("UPDATE users SET totp_last_step=NULL WHERE email=?", (M1,)); get_db().commit()
+    laptop = _login_with_totp(browser, M1, secret)
+    with app.app_context():
+        get_db().execute("UPDATE users SET totp_last_step=NULL WHERE email=?", (M1,)); get_db().commit()
+    r = laptop.post("/account/2fa/disable", {"password": PASSWORD, "code": pyotp.TOTP(secret).now()})
+    assert r.status_code == 302 and _user_row(app, M1)["totp_secret"] is None
+    assert laptop.get("/dashboard").status_code == 200
+    assert phone.get("/dashboard").status_code == 302
+
+
+def test_A9_google_only_user_can_disable_2fa_after_recent_login(app, browser, monkeypatch, google_keys):
+    import json
+    from restoran.security import sha256_hex
+    good, _ = google_keys
+    b = browser()
+    _google_flow(b, monkeypatch, lambda n: make_token(good, nonce=n), FakeJWKS(good.public_key()))
+    email = "yangi.mijoz@gmail.com"
+    assert _user_row(app, email)["password_hash"] is None
+    secret = _enable_totp(app, email)
+    with app.app_context():                                     # kirish vaqtini 11 daqiqa oldinga surish
+        db = get_db()
+        row = db.execute("SELECT data FROM sessions WHERE id_hash=?", (sha256_hex(b.cookie()),)).fetchone()
+        data = json.loads(row["data"]); data["auth_time"] -= 660
+        db.execute("UPDATE sessions SET data=? WHERE id_hash=?", (json.dumps(data), sha256_hex(b.cookie())))
+        db.commit()
+    b.post("/account/2fa/disable", {"code": pyotp.TOTP(secret).now()})
+    assert _user_row(app, email)["totp_secret"] == secret       # eski kirish: rad etildi
+    assert audit_rows(app, "totp_disable", "denied")
+    with app.app_context():
+        data["auth_time"] += 660
+        get_db().execute("UPDATE sessions SET data=? WHERE id_hash=?", (json.dumps(data), sha256_hex(b.cookie())))
+        get_db().execute("UPDATE users SET totp_last_step=NULL WHERE email=?", (email,))
+        get_db().commit()
+    b.post("/account/2fa/disable", {"code": pyotp.TOTP(secret).now()})
+    assert _user_row(app, email)["totp_secret"] is None         # yaqinda kirgan: o'chirildi
+
+
+def test_A9_same_totp_code_accepted_only_once_even_with_stale_row(app):
+    from restoran import totp
+    secret = _enable_totp(app, M1)
+    with app.app_context():
+        stale = get_db().execute("SELECT * FROM users WHERE email=?", (M1,)).fetchone()
+        code = pyotp.TOTP(secret).now()
+        assert totp.verify_user_totp(stale, code) is True
+        assert totp.verify_user_totp(stale, code) is False      # parallel so'rov eski qatorni ko'rsa ham
+
+
+def test_A9_backup_code_accepted_without_dash_and_only_once(app, browser):
+    from restoran import totp
+    _enable_totp(app, M1)
+    with app.app_context():
+        codes = totp.generate_backup_codes(uid(app, M1))
+    plain = codes[0].replace("-", "").upper()
+    b = browser()
+    b.login(M1)
+    assert b.post("/login/2fa", {"code": plain}).status_code == 302
+    assert b.get("/dashboard").status_code == 200
+    b2 = browser()
+    b2.login(M1)
+    assert b2.post("/login/2fa", {"code": codes[0]}).status_code == 401

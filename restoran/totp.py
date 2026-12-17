@@ -48,10 +48,12 @@ def verify_user_totp(user, code: str) -> bool:
     step = check_code(user["totp_secret"], code, user["totp_last_step"])
     if step is None:
         return False
+    # Atomar "tekshir-va-belgila": bir xil kod bilan parallel ikki so'rovdan faqat bittasi o'tadi
     db = get_db()
-    db.execute("UPDATE users SET totp_last_step=? WHERE id=?", (step, user["id"]))
+    cur = db.execute("UPDATE users SET totp_last_step=? WHERE id=? "
+                     "AND (totp_last_step IS NULL OR totp_last_step < ?)", (step, user["id"], step))
     db.commit()
-    return True
+    return cur.rowcount == 1
 
 
 def generate_backup_codes(user_id: int) -> list[str]:
@@ -68,17 +70,26 @@ def generate_backup_codes(user_id: int) -> list[str]:
     return codes
 
 
+def normalize_backup_code(code: str) -> str | None:
+    """'AB12C-D34EF', 'ab12cd34ef', 'ab12c d34ef' -> 'ab12c-d34ef'; boshqa ko'rinish -> None."""
+    raw = "".join(ch for ch in (code or "").lower() if ch not in " -")
+    if len(raw) != 10 or any(ch not in "0123456789abcdef" for ch in raw):
+        return None
+    return f"{raw[:5]}-{raw[5:]}"
+
+
 def use_backup_code(user_id: int, code: str) -> bool:
-    code = (code or "").strip().lower()
-    if len(code) != 11:
+    code = normalize_backup_code(code)
+    if code is None:
         return False
     db = get_db()
     for row in db.execute("SELECT id, code_hash FROM backup_codes WHERE user_id=? AND used_at IS NULL",
                           (user_id,)).fetchall():
         if verify_password(row["code_hash"], code):
-            db.execute("UPDATE backup_codes SET used_at=? WHERE id=?", (now_iso(), row["id"]))
+            cur = db.execute("UPDATE backup_codes SET used_at=? WHERE id=? AND used_at IS NULL",
+                             (now_iso(), row["id"]))      # atomar: kod faqat bir marta
             db.commit()
-            return True
+            return cur.rowcount == 1
     return False
 
 

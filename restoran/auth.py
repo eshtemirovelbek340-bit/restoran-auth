@@ -155,7 +155,7 @@ def login_2fa():
         code = request.form.get("code", "")
         used_backup = False
         ok = totp.verify_user_totp(user, code)
-        if not ok and "-" in code:
+        if not ok and totp.normalize_backup_code(code):    # 10 belgili zaxira kod (chiziqchali yoki chiziqchasiz)
             ok = used_backup = totp.use_backup_code(user["id"], code)
         if not ok:
             register_failed_login(user)
@@ -435,35 +435,80 @@ def totp_setup():
             db.commit()
             g.session.pop("totp_setup_secret")
             codes = totp.generate_backup_codes(g.user["id"])
-            audit("totp_enabled", resource=f"user:{g.user['id']}")
+            closed = _restart_sessions(g.user["id"])
+            audit("totp_enabled", resource=f"user:{g.user['id']}", details=f"other_sessions_closed:{closed}")
+            flash("2FA yoqildi. Boshqa qurilmalardagi sessiyalar yopildi.", "success")
             return render_template("auth/backup_codes.html", codes=codes)
     return render_template("auth/totp_setup.html", secret=secret,
                            qr=totp.provisioning_qr_data_uri(secret, g.user["email"]))
 
 
+def _recently_authenticated() -> bool:
+    return time.time() - (g.session.get("auth_time") or 0) <= RECENT_AUTH_SECONDS
+
+
+def _restart_sessions(user_id: int) -> int:
+    """Foydalanuvchining boshqa barcha sessiyalarini yopadi, joriy qurilmaga yangi ID beradi."""
+    current = 1 if g.session.raw_id else 0
+    closed = destroy_all_user_sessions(user_id)
+    rotate_session(user_id, keep=("auth_time",))
+    return max(closed - current, 0)
+
+
+def _step_up(user, action: str, require_password: bool):
+    """Xavfli 2FA amallari oldidan qayta tekshiruv. Muvaffaqiyatda None, aks holda xato matni.
+    Har bir noto'g'ri parol/kod kirishdagi xato urinishlar hisobiga qo'shiladi (A8): 5 tadan keyin blok."""
+    if account_locked(user):
+        audit(action, resource=f"user:{user['id']}", result="denied", details="locked")
+        return "Juda ko'p noto'g'ri urinish. Akkaunt 15 daqiqaga vaqtincha bloklangan."
+    if require_password:
+        if user["password_hash"]:
+            if not verify_password(user["password_hash"], request.form.get("password", "")):
+                register_failed_login(user)
+                audit(action, resource=f"user:{user['id']}", result="failure", details="bad-password")
+                constant_delay()
+                return "Parol yoki kod noto'g'ri."
+        elif not _recently_authenticated():          # parolsiz (Google) akkaunt
+            audit(action, resource=f"user:{user['id']}", result="denied", details="reauth-required")
+            return "Xavfsizlik uchun avval qaytadan Google orqali kiring, so'ng 10 daqiqa ichida takrorlang."
+    if not totp.verify_user_totp(user, request.form.get("code", "")):
+        register_failed_login(user)
+        audit(action, resource=f"user:{user['id']}", result="failure", details="bad-totp")
+        constant_delay()
+        return "Parol yoki kod noto'g'ri." if require_password else "Joriy TOTP kodi noto'g'ri."
+    return None
+
+
 @bp.route("/account/2fa/disable", methods=["POST"])
 @login_required
 def totp_disable():
-    if not (verify_password(g.user["password_hash"], request.form.get("password", ""))
-            and totp.verify_user_totp(g.user, request.form.get("code", ""))):
-        audit("totp_disable", resource=f"user:{g.user['id']}", result="failure")
-        flash("Parol yoki kod noto'g'ri.", "error")
+    if not g.user["totp_secret"]:
+        return redirect(url_for("auth.account"))
+    error = _step_up(g.user, "totp_disable", require_password=True)
+    if error:
+        flash(error, "error")
         return redirect(url_for("auth.account"))
     db = get_db()
     db.execute("UPDATE users SET totp_secret=NULL, totp_last_step=NULL WHERE id=?", (g.user["id"],))
     db.execute("DELETE FROM backup_codes WHERE user_id=?", (g.user["id"],))
     db.commit()
-    audit("totp_disabled", resource=f"user:{g.user['id']}")
-    flash("2FA o'chirildi.", "success")
+    reset_failed_login(g.user["id"])
+    closed = _restart_sessions(g.user["id"])
+    audit("totp_disabled", resource=f"user:{g.user['id']}", details=f"other_sessions_closed:{closed}")
+    flash("2FA o'chirildi. Boshqa qurilmalardagi sessiyalar yopildi.", "success")
     return redirect(url_for("auth.account"))
 
 
 @bp.route("/account/2fa/backup-codes", methods=["POST"])
 @login_required
 def regenerate_backup_codes():
-    if not g.user["totp_secret"] or not totp.verify_user_totp(g.user, request.form.get("code", "")):
-        flash("Joriy TOTP kodi noto'g'ri.", "error")
+    if not g.user["totp_secret"]:
         return redirect(url_for("auth.account"))
+    error = _step_up(g.user, "backup_codes_regenerate", require_password=False)
+    if error:
+        flash(error, "error")
+        return redirect(url_for("auth.account"))
+    reset_failed_login(g.user["id"])
     codes = totp.generate_backup_codes(g.user["id"])
     audit("backup_codes_regenerated", resource=f"user:{g.user['id']}")
     return render_template("auth/backup_codes.html", codes=codes)
