@@ -1,22 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Stollar{% endblock %}
 {% block content %}
-<div class="card">
-  <h1>Stollar</h1>
-  <table>
-    <tr><th>Stol</th><th>O'rin</th><th>Ofitsiant</th>{% if has_perm('table:assign') %}<th>Biriktirish</th>{% endif %}</tr>
-    {% for t in tables %}
-    <tr><td>{{ t.number }}</td><td>{{ t.seats }}</td><td>{{ t.waiter_name or '—' }}</td>
-      {% if has_perm('table:assign') %}<td>
-        <form method="post" action="{{ url_for('orders.assign_table', table_id=t.id) }}" class="row">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <select name="waiter_id"><option value="">— yo'q —</option>
-            {% for w in waiters %}<option value="{{ w.id }}" {% if w.id == t.waiter_id %}selected{% endif %}>{{ w.full_name }}</option>{% endfor %}
-          </select>
-          <button type="submit" class="secondary">Saqlash</button>
-        </form></td>{% endif %}
-    </tr>
-    {% endfor %}
-  </table>
-</div>
+<div class="page-head"><div><h1>Stollar</h1>
+  <p>{{ 'Ofitsiantlarni stollarga biriktiring: ofitsiant faqat o\'z stollari buyurtmalarini o\'zgartira oladi.' if has_perm('table:assign') else 'Sizga biriktirilgan stollar.' }}</p></div></div>
+<div class="card"><div class="table-wrap"><table>
+  <tr><th>Stol</th><th>O'rin</th><th>Ofitsiant</th>{% if has_perm('table:assign') %}<th>Biriktirish</th>{% endif %}</tr>
+  {% for t in tables %}
+  <tr><td><b>Stol {{ t.number }}</b></td><td>{{ t.seats }}</td><td>{{ t.waiter_name or '—' }}</td>
+    {% if has_perm('table:assign') %}<td>
+      <form method="post" action="{{ url_for('orders.assign_table', table_id=t.id) }}" class="row">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <select name="waiter_id" aria-label="Stol {{ t.number }} ofitsianti"><option value="">— biriktirilmagan —</option>
+          {% for w in waiters %}<option value="{{ w.id }}" {% if w.id == t.waiter_id %}selected{% endif %}>{{ w.full_name }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="secondary">Saqlash</button>
+      </form></td>{% endif %}
+  </tr>
+  {% else %}<tr><td colspan="4" class="empty">Stollar yo'q.</td></tr>{% endfor %}
+</table></div></div>
 {% endblock %}

@@ -64,6 +64,10 @@ def create_app(test_config: dict | None = None) -> Flask:
             response.headers["Cache-Control"] = "no-store"
         return response
 
+    @app.template_filter("som")
+    def _som(value):
+        return f"{int(value or 0):,}".replace(",", " ") + " so'm"
+
     @app.context_processor
     def _ctx():
         return {"csrf_token": csrf_token, "current_user": g.get("user"), "roles": g.get("roles", ()),

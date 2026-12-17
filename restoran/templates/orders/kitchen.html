@@ -1,21 +1,25 @@
 {% extends "base.html" %}
 {% block title %}Oshxona{% endblock %}
 {% block content %}
-<h1>Oshxona navbati</h1>
-<div class="grid">
-{% for o in orders %}
-  <div class="card">
-    <h2>#{{ o.id }} — Stol {{ o.table_number }}</h2>
-    <p><span class="badge {{ o.status }}">{{ labels[o.status] }}</span></p>
-    <ul>{% for i in items[o.id] %}<li>{{ i.qty }} × {{ i.name }}</li>{% endfor %}</ul>
-    {% if o.note %}<p class="muted">{{ o.note }}</p>{% endif %}
-    {% if flow.get(o.status) %}
-    <form method="post" action="{{ url_for('orders.kitchen_status', order_id=o.id) }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit">→ {{ labels[flow[o.status]] }}</button></form>{% endif %}
+<div class="page-head"><div><h1>Oshxona navbati</h1><p>Buyurtmani keyingi bosqichga o'tkazish uchun tugmani bosing.</p></div></div>
+<div class="kanban">
+  {% for st in ['new', 'preparing', 'ready'] %}
+  {% set col = orders|selectattr('status', 'equalto', st)|list %}
+  <div class="col">
+    <div class="col-head"><span class="badge {{ st }}">{{ labels[st] }}</span><span class="muted">{{ col|length }}</span></div>
+    {% for o in col %}
+    <div class="ticket">
+      <h3><a href="{{ url_for('orders.view_order', order_id=o.id) }}">#{{ o.id }}</a><span class="muted">Stol {{ o.table_number }}</span></h3>
+      <ul>{% for i in items[o.id] %}<li><b>{{ i.qty }}×</b> {{ i.name }}</li>{% endfor %}</ul>
+      {% if o.note %}<p class="muted">📝 {{ o.note }}</p>{% endif %}
+      {% if flow.get(o.status) %}
+      <form method="post" action="{{ url_for('orders.kitchen_status', order_id=o.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="{{ 'secondary' if st == 'new' else '' }}">→ {{ labels[flow[o.status]] }}</button></form>
+      {% else %}<p class="muted">Ofitsiant olib ketishini kutmoqda</p>{% endif %}
+    </div>
+    {% else %}<div class="empty">Bo'sh</div>{% endfor %}
   </div>
-{% else %}
-  <p class="muted">Navbat bo'sh.</p>
-{% endfor %}
+  {% endfor %}
 </div>
 {% endblock %}

@@ -1,12 +1,12 @@
-<table>
-  <tr><th>#</th><th>Stol</th><th>Mijoz</th><th>Holat</th><th>Chegirma</th><th>Yaratilgan</th></tr>
+<div class="table-wrap"><table>
+  <tr><th>Buyurtma</th><th>Stol</th><th>Mijoz</th><th>Holat</th><th>Chegirma</th><th>Vaqt</th></tr>
   {% for o in orders %}
-  <tr><td><a href="{{ url_for('orders.view_order', order_id=o.id) }}">#{{ o.id }}</a></td>
-      <td>{{ o.table_number }}</td><td>{{ o.customer_name or '—' }}</td>
+  <tr><td><a class="id-link" href="{{ url_for('orders.view_order', order_id=o.id) }}">#{{ o.id }}</a></td>
+      <td>Stol {{ o.table_number }}</td><td>{{ o.customer_name or '—' }}</td>
       <td><span class="badge {{ o.status }}">{{ labels[o.status] }}</span></td>
-      <td>{{ (o.discount_percent ~ '%') if o.discount_percent else '' }}</td>
-      <td class="muted">{{ o.created_at }}</td></tr>
+      <td>{% if o.discount_percent %}<span class="tag">−{{ o.discount_percent }}%</span>{% endif %}</td>
+      <td class="muted">{{ o.created_at[:16]|replace('T', ' ') }}</td></tr>
   {% else %}
-  <tr><td colspan="6" class="muted">Buyurtmalar yo'q.</td></tr>
+  <tr><td colspan="6" class="empty">Hozircha buyurtmalar yo'q.</td></tr>
   {% endfor %}
-</table>
+</table></div>

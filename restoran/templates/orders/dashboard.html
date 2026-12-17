@@ -1,21 +1,35 @@
 {% extends "base.html" %}
 {% block title %}Bosh sahifa{% endblock %}
 {% block content %}
-<div class="card">
-  <h1>Salom, {{ current_user.full_name }}</h1>
-  <p class="muted">Rollaringiz: {{ roles|sort|join(', ') or "yo'q" }}</p>
-  <div class="row">
-    {% if has_perm('order:create_own') or has_perm('order:create_table') %}<a class="btn" href="{{ url_for('orders.new_order') }}">Yangi buyurtma</a>{% endif %}
-    {% if has_perm('order:read_kitchen') %}<a class="btn" href="{{ url_for('orders.kitchen') }}">Oshxona navbati</a>{% endif %}
-    {% if has_perm('table:read_assigned') or has_perm('table:read_all') %}<a class="btn secondary" href="{{ url_for('orders.tables') }}">Stollar</a>{% endif %}
-    {% if has_perm('user:read') %}<a class="btn secondary" href="{{ url_for('admin.users') }}">Foydalanuvchilar</a>
-      <a class="btn secondary" href="{{ url_for('admin.matrix') }}">Ruxsatlar matritsasi</a>{% endif %}
-    {% if not current_user.totp_secret %}<a class="btn secondary" href="{{ url_for('auth.totp_setup') }}">2FA ni yoqish</a>{% endif %}
+<div class="card hero">
+  <div>
+    <h1>Salom, {{ current_user.full_name.split(' ')[0] }} 👋</h1>
+    <p>{% for r in roles|sort %}<span class="tag">{{ r }}</span>{% endfor %}</p>
   </div>
+  {% if not current_user.totp_secret %}<a class="btn" href="{{ url_for('auth.totp_setup') }}">🔐 2FA ni yoqish</a>{% endif %}
 </div>
+
+<div class="actions">
+  {% if has_perm('order:create_own') or has_perm('order:create_table') %}
+  <a class="action" href="{{ url_for('orders.new_order') }}"><span class="ico">➕</span><span><b>Yangi buyurtma</b><span>Stol va taomlarni tanlang</span></span></a>{% endif %}
+  {% if has_perm('order:read_own') or has_perm('order:read_table') or has_perm('order:read_all') %}
+  <a class="action" href="{{ url_for('orders.list_orders') }}"><span class="ico">🧾</span><span><b>Buyurtmalar</b><span>Sizga ruxsat etilganlari</span></span></a>{% endif %}
+  {% if has_perm('order:read_kitchen') %}
+  <a class="action" href="{{ url_for('orders.kitchen') }}"><span class="ico">👨‍🍳</span><span><b>Oshxona navbati</b><span>Tayyorlash holati</span></span></a>{% endif %}
+  {% if has_perm('table:read_assigned') or has_perm('table:read_all') %}
+  <a class="action" href="{{ url_for('orders.tables') }}"><span class="ico">🪑</span><span><b>Stollar</b><span>{{ 'Biriktirish' if has_perm('table:assign') else 'Sizning stollaringiz' }}</span></span></a>{% endif %}
+  <a class="action" href="{{ url_for('orders.menu') }}"><span class="ico">📖</span><span><b>Menyu</b><span>{{ 'Taomlarni boshqarish' if has_perm('menu:manage') else "Taomlar ro'yxati" }}</span></span></a>
+  {% if has_perm('user:read') %}
+  <a class="action" href="{{ url_for('admin.users') }}"><span class="ico">👥</span><span><b>Foydalanuvchilar</b><span>Rollar va bloklash</span></span></a>
+  <a class="action" href="{{ url_for('admin.matrix') }}"><span class="ico">🧩</span><span><b>Ruxsatlar matritsasi</b><span>Rol × amal × resurs</span></span></a>{% endif %}
+  {% if has_perm('audit:read') %}
+  <a class="action" href="{{ url_for('admin.audit_log') }}"><span class="ico">📜</span><span><b>Audit jurnali</b><span>Kirishlar va rad etishlar</span></span></a>{% endif %}
+  <a class="action" href="{{ url_for('auth.account') }}"><span class="ico">⚙️</span><span><b>Profil</b><span>Xavfsizlik va sessiyalar</span></span></a>
+</div>
+
 {% if has_perm('order:read_own') or has_perm('order:read_table') or has_perm('order:read_all') or has_perm('order:read_kitchen') %}
 <div class="card">
-  <h2>So'nggi buyurtmalar</h2>
+  <div class="card-head"><h2>So'nggi buyurtmalar</h2><a href="{{ url_for('orders.list_orders') if not has_perm('order:read_kitchen') or has_perm('order:read_all') else url_for('orders.kitchen') }}">Hammasi →</a></div>
   {% include "orders/_orders_table.html" %}
 </div>
 {% endif %}

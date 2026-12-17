@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Buyurtmalar{% endblock %}
 {% block content %}
-<div class="card">
-  <h1>Buyurtmalar</h1>
-  <p class="muted">Ro'yxat server tomonida filtrlangan: faqat sizga ruxsat etilgan buyurtmalar ko'rsatiladi.</p>
-  {% include "orders/_orders_table.html" %}
+<div class="page-head">
+  <div><h1>Buyurtmalar</h1><p>Ro'yxat server tomonida filtrlangan: faqat sizga ruxsat etilgan buyurtmalar ko'rinadi.</p></div>
+  {% if has_perm('order:create_own') or has_perm('order:create_table') %}<a class="btn" href="{{ url_for('orders.new_order') }}">➕ Yangi buyurtma</a>{% endif %}
 </div>
+<div class="card">{% include "orders/_orders_table.html" %}</div>
 {% endblock %}

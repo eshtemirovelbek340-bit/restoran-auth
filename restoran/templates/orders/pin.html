@@ -1,14 +1,18 @@
 {% extends "base.html" %}
 {% block title %}Menejer PIN{% endblock %}
+{% block body_class %}auth-page{% endblock %}
 {% block content %}
-<div class="card narrow">
-  <h1>Menejer PIN kodini o'rnatish</h1>
+<div class="auth-card">
+  <span class="logo">🔢</span>
+  <h1>Menejer PIN kodi</h1>
+  <p class="sub">Chegirmalarni tasdiqlash uchun 6 xonali PIN. Juda oddiy PIN'lar (123456, 000000…) qabul qilinmaydi.</p>
   <form method="post" autocomplete="off">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="password">Joriy parol</label><input id="password" name="password" type="password" required>
-    <label for="pin">Yangi PIN (6 raqam)</label><input id="pin" name="pin" type="password" inputmode="numeric" maxlength="6" required>
-    <label for="confirm">PIN ni takrorlang</label><input id="confirm" name="confirm" type="password" inputmode="numeric" maxlength="6" required>
-    <p class="mt"><button type="submit">Saqlash</button></p>
+    <label for="pin">Yangi PIN</label><input id="pin" class="otp" name="pin" type="password" inputmode="numeric" maxlength="6" required>
+    <label for="confirm">PIN ni takrorlang</label><input id="confirm" class="otp" name="confirm" type="password" inputmode="numeric" maxlength="6" required>
+    <button type="submit">Saqlash</button>
   </form>
+  <p class="auth-foot"><a href="{{ url_for('auth.account') }}">← Profilga qaytish</a></p>
 </div>
 {% endblock %}
