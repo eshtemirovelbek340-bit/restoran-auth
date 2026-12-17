@@ -16,7 +16,8 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label for="full_name">Ism familiya</label>
       <input id="full_name" name="full_name" type="text" value="{{ current_user.full_name }}" required maxlength="100">
-      <p class="mt"><button type="submit">Saqlash</button></p>
+      <p class="mt row"><button type="submit">Saqlash</button>
+        <a class="btn secondary" href="{{ url_for('auth.change_password') }}">{{ "Parolni o'zgartirish" if current_user.password_hash else "Parol o'rnatish" }}</a></p>
     </form>
   </div>
 

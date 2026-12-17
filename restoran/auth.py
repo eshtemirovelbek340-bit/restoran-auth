@@ -46,7 +46,8 @@ def _begin_login(user, method: str, next_url: str):
 
 
 def _complete_login(user, method: str, next_url: str):
-    rotate_session(user["id"])            # B2: session fixation'ga qarshi yangi ID
+    sess = rotate_session(user["id"])     # B2: session fixation'ga qarshi yangi ID
+    sess.set("auth_time", time.time())    # qayta autentifikatsiya talab qilinadigan amallar uchun
     reset_failed_login(user["id"])
     g.user = user
     audit("login", resource=f"user:{user['id']}", details=f"method={method}".replace("=", ":"))
@@ -460,3 +461,70 @@ def regenerate_backup_codes():
     codes = totp.generate_backup_codes(g.user["id"])
     audit("backup_codes_regenerated", resource=f"user:{g.user['id']}")
     return render_template("auth/backup_codes.html", codes=codes)
+
+
+# ---------------------------------------------------------------------------
+# Parolni o'zgartirish (kirgan foydalanuvchi) / Google foydalanuvchisi uchun parol o'rnatish
+# ---------------------------------------------------------------------------
+RECENT_AUTH_SECONDS = 600   # parolsiz (Google) akkauntda: so'nggi 10 daqiqada kirgan bo'lishi kerak
+
+
+@bp.route("/account/password", methods=["GET", "POST"])
+@login_required
+def change_password():
+    user = g.user
+    has_password = bool(user["password_hash"])
+    recent = time.time() - (g.session.get("auth_time") or 0) <= RECENT_AUTH_SECONDS
+    if request.method == "POST":
+        if account_locked(user):
+            flash("Juda ko'p noto'g'ri urinish. Akkaunt 15 daqiqaga vaqtincha bloklangan.", "error")
+            return render_template("auth/password.html", has_password=has_password, recent=recent), 429
+        # 1) Qayta autentifikatsiya: sessiyani o'g'irlagan odam parolni almashtira olmasin
+        if has_password:
+            if not verify_password(user["password_hash"], request.form.get("current", "")):
+                register_failed_login(user)                    # A8: brute-force hisoblagichiga
+                audit("password_change", resource=f"user:{user['id']}", result="failure",
+                      details="bad-current")
+                constant_delay()
+                flash("Joriy parol noto'g'ri.", "error")
+                return render_template("auth/password.html", has_password=has_password, recent=recent), 401
+        elif not recent:
+            audit("password_change", resource=f"user:{user['id']}", result="denied",
+                  details="reauth-required")
+            flash("Xavfsizlik uchun avval qaytadan Google orqali kiring, so'ng 10 daqiqa ichida parol o'rnating.",
+                  "error")
+            return render_template("auth/password.html", has_password=has_password, recent=recent), 403
+        # 2) 2FA yoqilgan bo'lsa - TOTP kodi ham
+        if user["totp_secret"] and not totp.verify_user_totp(user, request.form.get("code", "")):
+            register_failed_login(user)
+            audit("password_change", resource=f"user:{user['id']}", result="failure", details="bad-totp")
+            constant_delay()
+            flash("2FA kodi noto'g'ri.", "error")
+            return render_template("auth/password.html", has_password=has_password, recent=recent), 401
+        # 3) Yangi parol siyosati (A3)
+        new, confirm = request.form.get("password", ""), request.form.get("confirm", "")
+        errors = password_policy_errors(new, user["email"])
+        if new != confirm:
+            errors.append("Yangi parollar mos emas.")
+        if has_password and verify_password(user["password_hash"], new):
+            errors.append("Yangi parol joriy paroldan farq qilishi kerak.")
+        if errors:
+            for e in errors:
+                flash(e, "error")
+            return render_template("auth/password.html", has_password=has_password, recent=recent), 400
+        # 4) Saqlash, boshqa barcha sessiyalarni yopish, joriy sessiyaga yangi ID
+        db = get_db()
+        db.execute("UPDATE users SET password_hash=?, failed_logins=0, locked_until=NULL WHERE id=?",
+                   (hash_password(new), user["id"]))
+        db.execute("UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL",
+                   (now_iso(), user["id"]))                     # ochiq reset havolalari bekor
+        db.commit()
+        closed = destroy_all_user_sessions(user["id"])
+        sess = rotate_session(user["id"])
+        sess.set("auth_time", time.time())
+        audit("password_change" if has_password else "password_set", resource=f"user:{user['id']}",
+              details=f"other_sessions_closed:{max(closed - 1, 0)}")
+        flash("Parol " + ("o'zgartirildi" if has_password else "o'rnatildi")
+              + ". Boshqa qurilmalardagi sessiyalar yopildi.", "success")
+        return redirect(url_for("auth.account"))
+    return render_template("auth/password.html", has_password=has_password, recent=recent)

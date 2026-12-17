@@ -468,3 +468,90 @@ def test_proxy_fix_uses_forwarded_ip_only_when_enabled(tmp_path, monkeypatch):
     with app.app_context():
         ips = {r["ip"] for r in get_db().execute("SELECT ip FROM audit_log")}
     assert "203.0.113.7" in ips
+
+
+# --------------------------------------------------------------------------- Parolni o'zgartirish
+NEW_PW = "Yangi-Mustahkam-Parol-91"
+
+
+def test_password_change_success_closes_other_sessions(app, browser):
+    phone, laptop = browser(), browser()
+    phone.login(M1)
+    laptop.login(M1)
+    before = laptop.cookie()
+    r = laptop.post("/account/password", {"current": PASSWORD, "password": NEW_PW, "confirm": NEW_PW})
+    assert r.status_code == 302 and "/account" in r.headers["Location"]
+    assert laptop.cookie() != before                            # joriy sessiyaga yangi ID
+    assert laptop.get("/dashboard").status_code == 200          # joriy qurilma kirgan holda qoladi
+    assert phone.get("/dashboard").status_code == 302           # boshqa qurilma chiqarib yuborildi
+    assert browser().login(M1, PASSWORD).status_code == 401     # eski parol ishlamaydi
+    assert browser().login(M1, NEW_PW).status_code == 302
+    assert audit_rows(app, "password_change", "success")
+    with app.app_context():                                     # parol auditga tushmagan (D2)
+        rows = get_db().execute("SELECT * FROM audit_log").fetchall()
+    assert all(NEW_PW not in " ".join(str(v) for v in row) for row in rows)
+
+
+def test_password_change_wrong_current_counts_as_failed_login(app, browser):
+    b = browser()
+    b.login(M1)
+    codes = [b.post("/account/password", {"current": "notogri-joriy-1", "password": NEW_PW,
+                                          "confirm": NEW_PW}).status_code for _ in range(6)]
+    assert codes[:5] == [401] * 5 and codes[5] == 429           # 5 xatodan keyin blok (A8)
+    assert browser().login(M1, NEW_PW).status_code in (401, 429)
+
+
+def test_password_change_policy_and_reuse(app, browser):
+    b = browser()
+    b.login(M1)
+    for pw in ["qisqa1", "password123"]:
+        assert b.post("/account/password", {"current": PASSWORD, "password": pw, "confirm": pw}).status_code == 400
+    r = b.post("/account/password", {"current": PASSWORD, "password": PASSWORD, "confirm": PASSWORD})
+    assert r.status_code == 400                                 # eski parolni qayta qo'yib bo'lmaydi
+
+
+def test_password_change_requires_csrf(app, browser):
+    b = browser()
+    b.login(M1)
+    r = b.post("/account/password", {"current": PASSWORD, "password": NEW_PW, "confirm": NEW_PW}, csrf=False)
+    assert r.status_code == 400
+    assert browser().login(M1, PASSWORD).status_code == 302     # parol o'zgarmadi
+
+
+def test_password_change_requires_totp_when_enabled(app, browser):
+    secret = pyotp.random_base32()
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET totp_secret=? WHERE email=?", (secret, M1))
+        db.commit()
+    b = browser()
+    b.login(M1)
+    b.post("/login/2fa", {"code": pyotp.TOTP(secret).now()})
+    r = b.post("/account/password", {"current": PASSWORD, "code": "000000", "password": NEW_PW, "confirm": NEW_PW})
+    assert r.status_code == 401
+    with app.app_context():
+        h = get_db().execute("SELECT password_hash FROM users WHERE email=?", (M1,)).fetchone()[0]
+    from restoran.security import verify_password
+    assert verify_password(h, PASSWORD)                         # parol o'zgarmagan
+
+
+def test_google_only_user_sets_password_only_after_recent_login(app, browser, monkeypatch, google_keys):
+    good, _ = google_keys
+    b = browser()
+    _google_flow(b, monkeypatch, lambda n: make_token(good, nonce=n), FakeJWKS(good.public_key()))
+    assert b.get("/dashboard").status_code == 200
+    # Kirish vaqtini 11 daqiqa oldinga surib, "eski" sessiyani simulyatsiya qilamiz
+    import json
+    from restoran.security import sha256_hex
+    with app.app_context():
+        db = get_db()
+        row = db.execute("SELECT data FROM sessions WHERE id_hash=?", (sha256_hex(b.cookie()),)).fetchone()
+        data = json.loads(row["data"])
+        data["auth_time"] -= 660
+        db.execute("UPDATE sessions SET data=? WHERE id_hash=?", (json.dumps(data), sha256_hex(b.cookie())))
+        db.commit()
+    assert b.post("/account/password", {"password": NEW_PW, "confirm": NEW_PW}).status_code == 403
+    # Qayta kirgandan keyin - ruxsat
+    _google_flow(b, monkeypatch, lambda n: make_token(good, nonce=n), FakeJWKS(good.public_key()))
+    assert b.post("/account/password", {"password": NEW_PW, "confirm": NEW_PW}).status_code == 302
+    assert browser().login("yangi.mijoz@gmail.com", NEW_PW).status_code == 302
