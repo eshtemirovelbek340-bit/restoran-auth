@@ -1,15 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Yangi parol{% endblock %}
+{% block body_class %}auth-page{% endblock %}
 {% block content %}
-<div class="card narrow">
-  <h1>Yangi parol o'rnatish</h1>
+<div class="auth-card">
+  <span class="logo">🔑</span>
+  <h1>Yangi parol</h1>
+  <p class="sub">Parol o'zgargach, barcha qurilmalardagi sessiyalar yopiladi.</p>
   <form method="post" action="{{ url_for('auth.reset', token=token) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label for="password">Yangi parol (kamida 10 belgi)</label>
+    <label for="password">Yangi parol</label>
     <input id="password" name="password" type="password" required minlength="10" autocomplete="new-password">
+    <p class="hint">Kamida 10 belgi.</p>
     <label for="confirm">Takrorlang</label>
     <input id="confirm" name="confirm" type="password" required minlength="10" autocomplete="new-password">
-    <p class="mt"><button type="submit">Saqlash</button></p>
+    <button type="submit">Saqlash</button>
   </form>
 </div>
 {% endblock %}

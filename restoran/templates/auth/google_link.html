@@ -1,18 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Akkauntni bog'lash{% endblock %}
+{% block body_class %}auth-page{% endblock %}
 {% block content %}
-<div class="card narrow">
+<div class="auth-card">
+  <span class="logo">🔗</span>
   <h1>Google akkauntni bog'lash</h1>
-  <p><b>{{ email }}</b> manzili bilan tizimda allaqachon akkaunt bor. Google akkauntini unga bog'lash uchun
-     shu akkauntning parolini kiriting. Faqat email mos kelgani uchun avtomatik bog'lanmaydi.</p>
+  <p class="sub"><b>{{ email }}</b> bilan tizimda akkaunt allaqachon bor. Faqat email mos kelgani uchun akkauntlar avtomatik bog'lanmaydi: siz shu akkaunt egasi ekaningizni parol bilan tasdiqlang.</p>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="password">Akkaunt paroli</label>
     <input id="password" name="password" type="password" required autocomplete="current-password">
-    <p class="row mt">
-      <button type="submit" name="action" value="link">Bog'lash va kirish</button>
-      <button type="submit" name="action" value="cancel" class="secondary" formnovalidate>Bekor qilish</button>
-    </p>
+    <button type="submit" name="action" value="link">Bog'lash va kirish</button>
+    <button type="submit" name="action" value="cancel" class="secondary block mt" formnovalidate>Bekor qilish</button>
   </form>
 </div>
 {% endblock %}

@@ -1,12 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Profil{% endblock %}
 {% block content %}
+<div class="page-head">
+  <div><h1>Profil va xavfsizlik</h1><p>Shaxsiy ma'lumotlar, ikki faktorli himoya va faol sessiyalar.</p></div>
+</div>
 <div class="grid">
   <div class="card">
     <h2>Profil</h2>
-    <p><b>Email:</b> {{ current_user.email }}<br>
-       <b>Rollar:</b> {{ roles|sort|join(', ') }}<br>
-       <b>Kirish usullari:</b> {% if current_user.password_hash %}parol{% endif %}{% if current_user.password_hash and current_user.google_sub %}, {% endif %}{% if current_user.google_sub %}Google{% endif %}</p>
+    <dl class="kv">
+      <dt>Email</dt><dd>{{ current_user.email }}</dd>
+      <dt>Rollar</dt><dd>{% for r in roles|sort %}<span class="tag">{{ r }}</span>{% endfor %}</dd>
+      <dt>Kirish usuli</dt><dd>{% if current_user.password_hash %}<span class="tag">parol</span>{% endif %}{% if current_user.google_sub %}<span class="tag">Google</span>{% endif %}</dd>
+    </dl>
     <form method="post" action="{{ url_for('auth.update_profile') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <label for="full_name">Ism familiya</label>
@@ -16,17 +21,18 @@
   </div>
 
   <div class="card">
-    <h2>Ikki faktorli autentifikatsiya</h2>
+    <div class="card-head"><h2>Ikki faktorli himoya</h2>
+      {% if current_user.totp_secret %}<span class="badge success">Yoqilgan</span>{% else %}<span class="badge cancelled">O'chirilgan</span>{% endif %}</div>
     {% if current_user.totp_secret %}
-      <p class="yes">Yoqilgan</p>
-      <p class="muted">Qolgan zaxira kodlar: {{ backup_left }}</p>
+      <p class="muted">Qolgan zaxira kodlar: <b>{{ backup_left }}</b> / 10</p>
       <form method="post" action="{{ url_for('auth.regenerate_backup_codes') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label for="code1">Joriy TOTP kodi</label>
-        <input id="code1" name="code" type="text" inputmode="numeric" maxlength="6" required>
-        <p class="mt"><button type="submit" class="secondary">Yangi zaxira kodlar</button></p>
+        <div class="row"><input id="code1" name="code" type="text" inputmode="numeric" maxlength="6" required placeholder="000000">
+        <button type="submit" class="secondary">Yangi zaxira kodlar</button></div>
       </form>
       {% if current_user.password_hash %}
+      <hr>
       <form method="post" action="{{ url_for('auth.totp_disable') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label for="pw2">Parol</label><input id="pw2" name="password" type="password" required>
@@ -35,32 +41,33 @@
       </form>
       {% endif %}
     {% else %}
-      <p class="no">O'chirilgan</p>
+      <p class="muted">Parolingiz o'g'irlansa ham akkauntingiz himoyalangan bo'ladi. Google Authenticator ilovasi kerak.</p>
       <a class="btn" href="{{ url_for('auth.totp_setup') }}">2FA ni yoqish</a>
     {% endif %}
   </div>
 
   {% if has_perm('discount:approve') %}
   <div class="card">
-    <h2>Menejer PIN kodi</h2>
-    <p class="muted">Chegirmalarni tasdiqlash uchun ishlatiladi. {% if current_user.manager_pin_hash %}PIN o'rnatilgan.{% else %}PIN o'rnatilmagan.{% endif %}</p>
+    <div class="card-head"><h2>Menejer PIN kodi</h2>
+      {% if current_user.manager_pin_hash %}<span class="badge success">O'rnatilgan</span>{% else %}<span class="badge new">Yo'q</span>{% endif %}</div>
+    <p class="muted">Ofitsiant chegirma so'raganda siz shu PIN bilan tasdiqlaysiz. 5 ta xato urinishdan keyin PIN 15 daqiqaga bloklanadi.</p>
     <a class="btn secondary" href="{{ url_for('orders.set_pin') }}">PIN ni o'zgartirish</a>
   </div>
   {% endif %}
 </div>
 
-<div class="card">
-  <h2>Faol sessiyalarim</h2>
-  <table>
+<div class="card mt">
+  <div class="card-head"><h2>Faol sessiyalarim</h2>
+    <form method="post" action="{{ url_for('auth.logout_all') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="danger">Barcha qurilmalardan chiqish</button>
+    </form></div>
+  <div class="table-wrap"><table>
     <tr><th>Boshlangan</th><th>Oxirgi faollik</th><th>IP</th><th>Brauzer</th><th></th></tr>
     {% for s in sessions %}
-    <tr><td>{{ s.created_at }}</td><td>{{ s.last_seen }}</td><td>{{ s.ip }}</td>
-        <td class="muted">{{ s.user_agent[:60] }}</td><td>{% if s.id_hash == current_hash %}<b>joriy</b>{% endif %}</td></tr>
+    <tr><td>{{ s.created_at|replace('T', ' ')|replace('+00:00', '') }}</td><td>{{ s.last_seen|replace('T', ' ')|replace('+00:00', '') }}</td><td>{{ s.ip }}</td>
+        <td class="muted">{{ s.user_agent[:60] }}</td><td>{% if s.id_hash == current_hash %}<span class="badge ready">joriy</span>{% endif %}</td></tr>
     {% endfor %}
-  </table>
-  <form method="post" action="{{ url_for('auth.logout_all') }}" class="mt">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button type="submit" class="danger">Barcha qurilmalardan chiqish</button>
-  </form>
+  </table></div>
 </div>
 {% endblock %}

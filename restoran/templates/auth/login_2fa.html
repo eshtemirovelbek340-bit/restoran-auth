@@ -1,14 +1,17 @@
 {% extends "base.html" %}
-{% block title %}2FA{% endblock %}
+{% block title %}Ikki faktorli tekshiruv{% endblock %}
+{% block body_class %}auth-page{% endblock %}
 {% block content %}
-<div class="card narrow">
-  <h1>Ikki faktorli tekshiruv</h1>
-  <p>Google Authenticator ilovasidagi 6 xonali kodni yoki zaxira kodni (masalan <code>ab12c-3de45</code>) kiriting.</p>
+<div class="auth-card">
+  <span class="logo">🔐</span>
+  <h1>Tasdiqlash kodi</h1>
+  <p class="sub">Google Authenticator ilovasidagi 6 xonali kodni kiriting. Telefoningiz yonida bo'lmasa, zaxira koddan foydalaning (masalan <code>ab12c-3de45</code>).</p>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="code">Kod</label>
-    <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" autofocus>
-    <p class="mt"><button type="submit">Tasdiqlash</button></p>
+    <input id="code" class="otp" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" autofocus placeholder="000000">
+    <button type="submit">Tasdiqlash</button>
   </form>
+  <p class="auth-foot"><a href="{{ url_for('auth.login') }}">← Kirish sahifasiga qaytish</a></p>
 </div>
 {% endblock %}

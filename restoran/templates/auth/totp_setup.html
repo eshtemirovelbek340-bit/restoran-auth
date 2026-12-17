@@ -1,19 +1,22 @@
 {% extends "base.html" %}
 {% block title %}2FA yoqish{% endblock %}
+{% block body_class %}auth-page{% endblock %}
 {% block content %}
-<div class="card narrow">
-  <h1>Ikki faktorli autentifikatsiyani yoqish</h1>
-  <ol>
+<div class="auth-card">
+  <span class="logo">🔐</span>
+  <h1>Ikki faktorli himoya</h1>
+  <ol class="steps">
     <li>Google Authenticator ilovasida QR kodni skanerlang.</li>
     <li>Ilova ko'rsatgan 6 xonali kodni kiriting.</li>
   </ol>
-  <p><img class="qr" src="{{ qr }}" alt="TOTP QR kod"></p>
-  <p class="muted">Qo'lda kiritish uchun kalit: <code>{{ secret }}</code></p>
+  <img class="qr" src="{{ qr }}" alt="TOTP QR kod">
+  <p class="hint">Qo'lda kiritish uchun kalit: <code>{{ secret }}</code></p>
   <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="code">Kod</label>
-    <input id="code" name="code" type="text" inputmode="numeric" required maxlength="6" autocomplete="one-time-code">
-    <p class="mt"><button type="submit">Tasdiqlash va yoqish</button></p>
+    <input id="code" class="otp" name="code" type="text" inputmode="numeric" required maxlength="6" autocomplete="one-time-code" placeholder="000000">
+    <button type="submit">Tasdiqlash va yoqish</button>
   </form>
+  <p class="auth-foot"><a href="{{ url_for('auth.account') }}">Bekor qilish</a></p>
 </div>
 {% endblock %}

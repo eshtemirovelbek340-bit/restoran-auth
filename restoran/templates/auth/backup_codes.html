@@ -1,10 +1,12 @@
 {% extends "base.html" %}
 {% block title %}Zaxira kodlar{% endblock %}
+{% block body_class %}auth-page{% endblock %}
 {% block content %}
-<div class="card narrow">
+<div class="auth-card">
+  <span class="logo">🗝️</span>
   <h1>Zaxira kodlar</h1>
-  <p>Bu kodlar <b>faqat hozir bir marta</b> ko'rsatiladi. Ularni xavfsiz joyda saqlang. Har bir kod bir marta ishlatiladi.</p>
+  <p class="sub">Bu kodlar <b>faqat hozir bir marta</b> ko'rsatiladi. Xavfsiz joyda saqlang: har biri bir marta ishlatiladi.</p>
   <ul class="codes">{% for c in codes %}<li>{{ c }}</li>{% endfor %}</ul>
-  <a class="btn" href="{{ url_for('auth.account') }}">Saqladim</a>
+  <a class="btn block mt" href="{{ url_for('auth.account') }}">Saqlab oldim</a>
 </div>
 {% endblock %}
