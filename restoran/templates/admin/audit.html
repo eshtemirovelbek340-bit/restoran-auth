@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Audit jurnali{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Audit jurnali</h1>
+  <p class="row">
+    <a href="{{ url_for('admin.audit_log') }}">hammasi</a>
+    <a href="{{ url_for('admin.audit_log', result='success') }}">success</a>
+    <a href="{{ url_for('admin.audit_log', result='failure') }}">failure</a>
+    <a href="{{ url_for('admin.audit_log', result='denied') }}">denied</a></p>
+  <table>
+    <tr><th>Vaqt (UTC)</th><th>Foydalanuvchi</th><th>IP</th><th>Amal</th><th>Resurs</th><th>Natija</th><th>Tafsilot</th></tr>
+    {% for r in rows %}
+    <tr><td class="muted">{{ r.ts }}</td><td>{{ r.email or '—' }}</td><td>{{ r.ip }}</td><td>{{ r.action }}</td>
+        <td>{{ r.resource or '' }}</td><td><span class="badge {{ 'paid' if r.result == 'success' else 'cancelled' }}">{{ r.result }}</span></td>
+        <td class="muted">{{ r.details or '' }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

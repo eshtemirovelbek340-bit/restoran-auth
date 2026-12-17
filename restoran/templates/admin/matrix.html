@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Ruxsatlar matritsasi{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Ruxsatlar matritsasi (rol × amal:resurs)</h1>
+  <p class="muted">Bazadagi role_permissions jadvalidan jonli o'qiladi.</p>
+  <table>
+    <tr><th>Ruxsat</th>{% for r in matrix_roles %}<th>{{ r }}</th>{% endfor %}</tr>
+    {% for p in perms %}
+    <tr><td><code>{{ p }}</code></td>
+      {% for r in matrix_roles %}<td>{% if (r, p) in granted %}<span class="yes">✔</span>{% else %}<span class="no">—</span>{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Sessiyalar{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Faol sessiyalar</h1>
+  <table>
+    <tr><th>Foydalanuvchi</th><th>Boshlangan</th><th>Oxirgi faollik</th><th>IP</th><th>Brauzer</th><th></th></tr>
+    {% for s in sessions %}
+    <tr><td>{{ s.email }}</td><td>{{ s.created_at }}</td><td>{{ s.last_seen }}</td><td>{{ s.ip }}</td>
+      <td class="muted">{{ s.user_agent[:50] }}</td>
+      <td>{% if s.id_hash == current_hash %}<b>joriy</b>{% else %}
+        <form method="post" action="{{ url_for('admin.revoke_session', id_hash=s.id_hash) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="danger" type="submit">Bekor qilish</button></form>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}
