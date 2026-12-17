@@ -1,0 +1,208 @@
+# Hisobot: Restoran buyurtma tizimida autentifikatsiya va avtorizatsiya
+
+**Fan:** Foydalanishlarni boshqarish  **Variant:** 20  **Talaba:** ____________________  **Guruh:** AMIT-KUN-AX-UZ-2402
+
+---
+
+## 1. Variant tavsifi
+
+**Tizim:** restoran zalidagi buyurtmalarni boshqaradigan veb-ilova. Mijoz stolga buyurtma beradi, ofitsiant o'z stollariga xizmat ko'rsatadi, oshpaz buyurtmani tayyorlaydi, menejer esa menyu, stollar va chegirmalarni boshqaradi.
+
+### Subyektlar (rollar)
+
+| Rol | Tavsif |
+|---|---|
+| mijoz | Menyuni ko'radi, o'z nomidan buyurtma beradi, faqat o'z buyurtmalarini ko'radi va "yangi" holatdagisini bekor qiladi |
+| ofitsiant | Faqat o'ziga biriktirilgan stollar buyurtmalarini ochadi, o'zgartiradi, xizmat ko'rsatadi va to'lovni qabul qiladi |
+| oshpaz | Oshxona navbatini ko'radi va holatni o'zgartiradi: yangi → tayyorlanmoqda → tayyor |
+| menejer | Menyu va stollarni boshqaradi, barcha buyurtmalarni ko'radi, chegirmani PIN kodi bilan tasdiqlaydi |
+| admin | Tizim administratori: rol berish/olish, bloklash, sessiyalar, audit. Restoran biznes-amallariga ruxsati yo'q (vazifalar ajratilgan) |
+| mehmon (anonim) | Faqat menyuni ko'radi |
+
+### Obyektlar (resurslar)
+
+`menu_items` (menyu), `restaurant_tables` (stol; `waiter_id` atributi bor), `orders` (buyurtma; `status`, `customer_id`, `discount_*`), `order_items`, `users`, `sessions`, `audit_log`.
+
+## 2. Ruxsatlar matritsasi (C1)
+
+Manba: `restoran/db.py` → `ROLE_PERMISSIONS`. Matritsa bazadagi `role_permissions` jadvalida saqlanadi; jonli ko'rinishi `/admin/matrix` sahifasida.
+
+| Resurs : amal | mijoz | ofitsiant | oshpaz | menejer | admin |
+|---|:-:|:-:|:-:|:-:|:-:|
+| menu : read | ✔ | ✔ | ✔ | ✔ | |
+| menu : create/update (manage) | | | | ✔ | |
+| table : read (o'ziga biriktirilgan) | | ✔ | | | |
+| table : read (barchasi) | | | | ✔ | |
+| table : assign | | | | ✔ | |
+| order : create (o'z nomidan) | ✔ | | | | |
+| order : create (stol uchun) | | ✔ (ABAC) | | ✔ | |
+| order : read (o'ziniki) | ✔ | | | | |
+| order : read (o'z stollari) | | ✔ (ABAC) | | | |
+| order : read (oshxona navbati) | | | ✔ | | |
+| order : read (barchasi) | | | | ✔ | |
+| order : update (o'z stollari) | | ✔ (ABAC) | | | |
+| order : update (barchasi) | | | | ✔ | |
+| order : cancel (o'ziniki, "yangi") | ✔ | | | | |
+| order : kitchen_status | | | ✔ | | |
+| order : serve / pay | | ✔ (ABAC) | | ✔ | |
+| discount : request | | ✔ (ABAC) | | ✔ | |
+| discount : approve (PIN egasi) | | | | ✔ | |
+| user : read / block | | | | | ✔ |
+| role : assign | | | | | ✔ |
+| session : manage | | | | | ✔ |
+| audit : read | | | | ✔ | ✔ |
+
+## 3. ABAC qoidasi (C4) — formal yozuv
+
+```
+ruxsat(foydalanuvchi u, amal = update, buyurtma o) =
+      ( 'order:update_all' ∈ ruxsatlar(u)  ∧  o.status ∉ {paid, cancelled} )               -- menejer
+   ∨  ( 'order:update_table' ∈ ruxsatlar(u)
+        ∧ stol(o).waiter_id = u.id                                                       -- egalik atributi
+        ∧ o.status ∈ {new, preparing} )                                                  -- holat atributi
+```
+
+Kod: `restoran/authz.py` → `can_modify_order()`. Bu funksiya har bir o'zgartiruvchi endpointda (`/orders/<id>/items`, `/cancel`) server tomonida chaqiriladi.
+
+Shu qoidadan kelib chiqadigan qo'shimcha qoidalar:
+- Ofitsiant faqat o'z stoliga buyurtma ochadi (`can_use_table`).
+- Xizmat ko'rsatish, to'lov va chegirmani faqat shu stol ofitsianti yoki menejer bajaradi (`can_act_on_table_order`).
+
+### O'ziga xos vazifa: menejer PIN kodi bilan chegirma
+
+```
+chegirma_qo'llanadi(so'rovchi s, buyurtma o, menejer m, pin p, foiz f) =
+      'discount:request' ∈ ruxsatlar(s)
+    ∧ (stol(o).waiter_id = s.id  ∨  'order:update_all' ∈ ruxsatlar(s))
+    ∧ o.status ∉ {paid, cancelled}
+    ∧ 'menejer' ∈ rollar(m) ∧ m.is_active ∧ m.pin_hash ≠ NULL
+    ∧ m.id ≠ s.id                                  -- SoD: o'z so'rovini o'zi tasdiqlay olmaydi
+    ∧ ¬ pin_bloklangan(m)                          -- 5 ta xatodan keyin 15 daqiqa
+    ∧ Argon2id.verify(m.pin_hash, p)
+    ∧ 1 ≤ f ≤ 50
+```
+
+Kod: `restoran/orders.py` → `apply_discount()`. PIN Argon2id bilan xeshlanadi. Har bir urinish auditga yoziladi: kim so'radi, kim tasdiqladi, foiz. Chegirma maydonini boshqa endpoint orqali o'rnatib bo'lmaydi.
+
+## 4. Autentifikatsiya oqimlari
+
+### 4.1 Parol bilan kirish (+2FA)
+
+```mermaid
+sequenceDiagram
+  participant B as Brauzer
+  participant S as Server
+  B->>S: POST /login (email, parol, csrf_token)
+  S->>S: CSRF tekshiruvi, IP va akkaunt bloki (A8)
+  S->>S: Argon2id.verify (foydalanuvchi bo'lmasa ham soxta verify)
+  alt xato
+    S->>S: failed_logins++, 5 dan keyin 15 daqiqa blok, audit
+    S-->>B: 401 "Email yoki parol noto'g'ri"
+  else to'g'ri, 2FA yoqilgan
+    S->>S: sessiya ID yangilanadi, pending_2fa saqlanadi
+    S-->>B: 302 /login/2fa
+    B->>S: POST TOTP kodi yoki zaxira kod
+  end
+  S->>S: rotate_session(user) — yangi ID (B2), audit "login"
+  S-->>B: Set-Cookie sid; HttpOnly; Secure; SameSite=Lax
+```
+
+### 4.2 Google OAuth 2.0 + PKCE
+
+```mermaid
+sequenceDiagram
+  participant B as Brauzer
+  participant S as Ilova serveri
+  participant G as Google
+  B->>S: GET /auth/google
+  S->>S: state, nonce, code_verifier yaratiladi (sessiyada)
+  S-->>B: 302 accounts.google.com (state, nonce, code_challenge=S256)
+  B->>G: login + rozilik
+  G-->>B: 302 /auth/google/callback?code&state
+  B->>S: callback
+  S->>S: 5-qadam: state == sessiyadagi state (hmac.compare_digest), bir martalik
+  S->>G: 6-qadam: code + code_verifier + client_secret
+  G-->>S: id_token + access_token
+  S->>S: 8-qadam: JWKS imzosi (RS256), iss, aud, exp, nonce, email_verified, azp
+  S->>S: sub bo'yicha foydalanuvchi / email mos kelsa parol bilan tasdiqlab bog'lash (A7)
+  S-->>B: yangi sessiya ID
+```
+
+### 4.3 Parolni tiklash (A10)
+
+1. `POST /forgot`: javob har doim bir xil ("Agar email ro'yxatdan o'tgan bo'lsa…"), shuning uchun email mavjudligi oshkor bo'lmaydi.
+2. Server `secrets.token_urlsafe(32)` tokenini yaratadi. Bazaga faqat uning SHA-256 xeshi yoziladi, muddati 15 daqiqa. Foydalanuvchining eski tokenlari bekor qilinadi.
+3. `POST /reset/<token>`: token tekshiriladi (bor, ishlatilmagan, muddati o'tmagan), so'ng parol siyosati qo'llanadi. Keyin token "used" deb belgilanadi va foydalanuvchining **barcha sessiyalari yopiladi**.
+
+## 5. Ma'lumotlar bazasi sxemasi (ER)
+
+```mermaid
+erDiagram
+  users ||--o{ user_roles : ""
+  roles ||--o{ user_roles : ""
+  roles ||--o{ role_permissions : ""
+  permissions ||--o{ role_permissions : ""
+  users ||--o{ sessions : ""
+  users ||--o{ backup_codes : ""
+  users ||--o{ password_resets : ""
+  users ||--o{ restaurant_tables : "waiter_id"
+  restaurant_tables ||--o{ orders : ""
+  users ||--o{ orders : "customer_id / created_by / discount_approved_by"
+  orders ||--|{ order_items : ""
+  menu_items ||--o{ order_items : ""
+```
+
+To'liq sxema: `restoran/schema.sql`.
+
+## 6. Asosiy kod fragmentlari
+
+| Mavzu | Fayl → funksiya |
+|---|---|
+| Parol xeshlash (Argon2id, t=3, m=64 MiB, p=2) | `security.py` → `hash_password`, `verify_password` |
+| Parol siyosati | `security.py` → `password_policy_errors` |
+| PKCE, state, nonce | `google_oauth.py` → `new_pkce_pair`, `build_auth_request`, `state_matches` |
+| id_token tekshiruvi | `google_oauth.py` → `verify_id_token` |
+| Sessiya, fixation'dan himoya | `sessions.py` → `rotate_session`, `save_session` |
+| Avtorizatsiya middleware'i (deny by default) | `authz.py` → `enforce_access` + dekoratorlar |
+| Obyekt darajasidagi tekshiruv (IDOR) | `authz.py` → `can_view_order`; `orders.py` → `visible_orders_query` |
+| ABAC qoidasi | `authz.py` → `can_modify_order` |
+| Menejer PIN bilan chegirma | `orders.py` → `apply_discount` |
+| Audit | `security.py` → `audit` |
+
+## 7. Xavfsizlik testlari (T1–T12)
+
+Avtomatik testlar `tests/test_security.py` faylida, ishga tushirish: `python -m pytest -v`. **Natija: 29 ta testning hammasi o'tdi.** Har bir test uchun DevTools/Burp skrinshotlarini qo'shimcha dalil sifatida qo'shing.
+
+| № | Ssenariy | Qanday tekshirildi | Kutilgan | Haqiqiy natija | Test |
+|---|---|---|---|---|---|
+| T1 | IDOR | mijoz1 mijoz2 ning `/orders/<id>` sahifasini ochadi | 403/404 | 403, `access_denied` yozildi | `test_T1_*` |
+| T2 | Vertikal huquq oshirish | ofitsiant `/admin/*` sahifalariga GET va rol berish uchun POST yuboradi | 403 + audit | 403, auditda bor | `test_T2_*` |
+| T3 | Gorizontal huquq oshirish | ofitsiant1 ofitsiant2 ning 4-stol buyurtmasini o'zgartiradi | 403 | 403, ma'lumot o'zgarmadi | `test_T3_*` |
+| T4 | Mass assignment | profil so'roviga `role=admin`, `email`, `is_active` qo'shiladi | e'tiborsiz | rollar o'zgarmadi | `test_T4_*` |
+| T5 | Brute-force | 10 ta noto'g'ri parol | blok | 5 tadan keyin 429, to'g'ri parol ham rad etiladi | `test_T5_*` |
+| T6 | Session fixation | login'dan oldingi va keyingi cookie solishtiriladi | ID o'zgaradi | o'zgardi, eski ID serverdan o'chirildi | `test_T6_*` |
+| T7 | Logout'dan keyingi sessiya | logout'dan keyin eski cookie bilan so'rov | 401 / login | 302 → /login | `test_T7_*` |
+| T8 | OAuth state | callback'ga state'siz va boshqa state bilan so'rov | rad | rad etildi, token endpointga murojaat qilinmadi | `test_T8_*` |
+| T9 | Soxta id_token | boshqa kalit, o'zgartirilgan payload, aud, iss, exp, nonce, email_verified, alg=none | rad | 8 ta holatning hammasi rad etildi | `test_T9_*` |
+| T10 | Open redirect | `next=https://evil.com`, `//evil.com`, `/\evil.com` | faqat ichki manzil | /dashboard ga yo'naltirildi | `test_T10_*` |
+| T11 | CSRF | rol o'zgartirish formasi tokensiz yoki soxta token bilan yuboriladi | rad | 400, rol o'zgarmadi | `test_T11_*` |
+| T12 | Variant qoidasini chetlab o'tish | PIN'siz, xato PIN, menejer bo'lmagan tasdiqlovchi, 90% chegirma, `discount_percent` mass assignment, boshqa stol, menejer o'zini o'zi tasdiqlashi, PIN brute-force | qoida buzilmaydi | barcha urinishlar rad etildi | `test_T12_*` |
+
+## 8. Topilgan kamchiliklar va tuzatishlar (oldin → keyin)
+
+| Kamchilik | Oldin | Keyin |
+|---|---|---|
+| Admin sahifasida shablondagi `roles` o'zgaruvchisi global `roles` bilan to'qnashdi | admin sahifasi 500 xato qaytardi | nomi `all_roles` ga o'zgartirildi |
+| Flask'ning standart sessiyasi imzolangan cookie'da saqlanadi va serverda bekor qilib bo'lmaydi | logout'dan keyin cookie nusxasi ishlashi mumkin edi | server tomonidagi sessiyalar va o'z flash mexanizmi qo'llandi (T7) |
+| Menejer PIN kodi 6 raqamli, ya'ni brute-force'ga moyil | cheklanmagan urinish | 5 ta xatodan keyin 15 daqiqa blok + audit |
+| Menejer o'zi so'ragan chegirmani o'zi tasdiqlashi mumkin edi | SoD yo'q | `m.id ≠ s.id` tekshiruvi qo'shildi |
+
+*(O'z tekshiruvingizda topgan boshqa kamchiliklarni shu jadvalga qo'shing.)*
+
+## 9. Xulosa: cheklovlar va yaxshilash yo'llari
+
+- **B5:** JWT ishlatilmagan, chunki server tomonidagi sessiya darhol bekor qilinadi (logout, bloklash, parol o'zgarishi). Mobil ilova kerak bo'lsa, qisqa muddatli access token va refresh token rotatsiyasini qo'shish mumkin.
+- Brute-force hisoblagichi SQLite'da saqlanadi. Bir nechta server bo'lsa, Redis kabi umumiy omborga o'tkazish kerak.
+- Audit jurnalini o'zgartirishdan himoya qilish uchun yozuvlarni xesh-zanjir bilan bog'lash yoki alohida faqat-qo'shish (append-only) omborga yuborish mumkin.
+- Menejer PIN kodi umumiy qurilmada kiritiladi. Kuchliroq variant: menejerning o'z telefonidagi TOTP yoki push-tasdiqlash.
+- Production'da HTTPS (HSTS), `__Host-` prefiksli cookie va email tasdiqlash xati qo'shilishi kerak.
