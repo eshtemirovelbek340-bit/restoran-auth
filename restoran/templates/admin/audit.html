@@ -1,20 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Audit jurnali{% endblock %}
 {% block content %}
-<div class="card">
-  <h1>Audit jurnali</h1>
-  <p class="row">
-    <a href="{{ url_for('admin.audit_log') }}">hammasi</a>
-    <a href="{{ url_for('admin.audit_log', result='success') }}">success</a>
-    <a href="{{ url_for('admin.audit_log', result='failure') }}">failure</a>
-    <a href="{{ url_for('admin.audit_log', result='denied') }}">denied</a></p>
-  <table>
-    <tr><th>Vaqt (UTC)</th><th>Foydalanuvchi</th><th>IP</th><th>Amal</th><th>Resurs</th><th>Natija</th><th>Tafsilot</th></tr>
-    {% for r in rows %}
-    <tr><td class="muted">{{ r.ts }}</td><td>{{ r.email or '—' }}</td><td>{{ r.ip }}</td><td>{{ r.action }}</td>
-        <td>{{ r.resource or '' }}</td><td><span class="badge {{ 'paid' if r.result == 'success' else 'cancelled' }}">{{ r.result }}</span></td>
-        <td class="muted">{{ r.details or '' }}</td></tr>
-    {% endfor %}
-  </table>
+<div class="page-head"><div><h1>Audit jurnali</h1><p>Kirish, chiqish, xato urinishlar, rol o'zgarishlari va rad etilgan so'rovlar. Parol va tokenlar yozilmaydi.</p></div></div>
+<div class="filters">
+  <a href="{{ url_for('admin.audit_log') }}" class="{{ 'active' if not result else '' }}">Hammasi</a>
+  <a href="{{ url_for('admin.audit_log', result='success') }}" class="{{ 'active' if result == 'success' else '' }}">Muvaffaqiyatli</a>
+  <a href="{{ url_for('admin.audit_log', result='failure') }}" class="{{ 'active' if result == 'failure' else '' }}">Xato</a>
+  <a href="{{ url_for('admin.audit_log', result='denied') }}" class="{{ 'active' if result == 'denied' else '' }}">Rad etilgan</a>
 </div>
+<div class="card"><div class="table-wrap"><table>
+  <tr><th>Vaqt (UTC)</th><th>Foydalanuvchi</th><th>IP</th><th>Amal</th><th>Resurs</th><th>Natija</th><th>Tafsilot</th></tr>
+  {% for r in rows %}
+  <tr><td class="muted">{{ r.ts[:19]|replace('T', ' ') }}</td><td>{{ r.email or '—' }}</td><td class="muted">{{ r.ip }}</td>
+      <td><code>{{ r.action }}</code></td><td>{{ r.resource or '' }}</td>
+      <td><span class="badge {{ r.result }}">{{ r.result }}</span></td><td class="muted">{{ r.details or '' }}</td></tr>
+  {% else %}<tr><td colspan="7" class="empty">Yozuvlar yo'q.</td></tr>{% endfor %}
+</table></div></div>
 {% endblock %}

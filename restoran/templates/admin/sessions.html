@@ -1,18 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Sessiyalar{% endblock %}
 {% block content %}
-<div class="card">
-  <h1>Faol sessiyalar</h1>
-  <table>
-    <tr><th>Foydalanuvchi</th><th>Boshlangan</th><th>Oxirgi faollik</th><th>IP</th><th>Brauzer</th><th></th></tr>
-    {% for s in sessions %}
-    <tr><td>{{ s.email }}</td><td>{{ s.created_at }}</td><td>{{ s.last_seen }}</td><td>{{ s.ip }}</td>
-      <td class="muted">{{ s.user_agent[:50] }}</td>
-      <td>{% if s.id_hash == current_hash %}<b>joriy</b>{% else %}
-        <form method="post" action="{{ url_for('admin.revoke_session', id_hash=s.id_hash) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="danger" type="submit">Bekor qilish</button></form>{% endif %}</td></tr>
-    {% endfor %}
-  </table>
-</div>
+<div class="page-head"><div><h1>Faol sessiyalar</h1><p>Sessiyani bekor qilish foydalanuvchini o'sha qurilmadan darhol chiqaradi.</p></div>
+  <a class="btn secondary" href="{{ url_for('admin.users') }}">← Foydalanuvchilar</a></div>
+<div class="card"><div class="table-wrap"><table>
+  <tr><th>Foydalanuvchi</th><th>Boshlangan</th><th>Oxirgi faollik</th><th>IP</th><th>Brauzer</th><th></th></tr>
+  {% for s in sessions %}
+  <tr><td><b>{{ s.email }}</b></td><td>{{ s.created_at[:16]|replace('T', ' ') }}</td><td>{{ s.last_seen[:16]|replace('T', ' ') }}</td><td>{{ s.ip }}</td>
+    <td class="muted">{{ s.user_agent[:50] }}</td>
+    <td>{% if s.id_hash == current_hash %}<span class="badge ready">joriy</span>{% else %}
+      <form method="post" action="{{ url_for('admin.revoke_session', id_hash=s.id_hash) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="danger" type="submit">Bekor qilish</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="6" class="empty">Faol sessiyalar yo'q.</td></tr>{% endfor %}
+</table></div></div>
 {% endblock %}
