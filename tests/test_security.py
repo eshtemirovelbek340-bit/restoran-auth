@@ -1,0 +1,450 @@
+"""Xavfsizlik testlari T1-T12 va qo'shimcha talablar (A2, A3, A9, A10, B3, C2).
+
+Ishga tushirish:  .venv\\Scripts\\python -m pytest -v
+"""
+import re
+import time
+from datetime import timedelta
+
+import jwt
+import pyotp
+import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+from restoran import google_oauth
+from restoran.db import get_db, utcnow
+from restoran.security import safe_next
+
+from .conftest import PASSWORD, PIN, audit_rows, create_order, uid
+
+W1, W2 = "ofitsiant1@restoran.local", "ofitsiant2@restoran.local"
+M1, M2 = "mijoz1@restoran.local", "mijoz2@restoran.local"
+MANAGER, ADMIN, CHEF = "menejer@restoran.local", "admin@restoran.local", "oshpaz@restoran.local"
+
+
+def order_row(app, oid):
+    with app.app_context():
+        return get_db().execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
+
+
+def roles_of(app, email):
+    with app.app_context():
+        return {r["name"] for r in get_db().execute(
+            "SELECT r.name FROM roles r JOIN user_roles ur ON ur.role_id=r.id JOIN users u ON u.id=ur.user_id "
+            "WHERE u.email=?", (email,))}
+
+
+# --------------------------------------------------------------------------- T1
+def test_T1_idor_other_customers_order(app, browser):
+    oid = create_order(app, 1, M2, customer_email=M2)
+    b = browser()
+    b.login(M1)
+    assert b.get(f"/orders/{oid}").status_code == 403
+    assert b.get("/orders/99999").status_code == 404
+    assert audit_rows(app, "access_denied", "denied")
+
+
+# --------------------------------------------------------------------------- T2
+def test_T2_vertical_escalation_admin_endpoints(app, browser):
+    b = browser()
+    b.login(W1)
+    for path in ["/admin/users", "/admin/sessions", "/admin/audit"]:
+        assert b.get(path).status_code == 403
+    r = b.post(f"/admin/users/{uid(app, W1)}/roles", {"action": "grant", "role": "admin"})
+    assert r.status_code == 403
+    assert "admin" not in roles_of(app, W1)
+    denied = audit_rows(app, "access_denied", "denied")
+    assert any(row["resource"] == "/admin/users" for row in denied)
+
+
+# --------------------------------------------------------------------------- T3 + C4 (ABAC)
+def test_T3_horizontal_waiter_cannot_modify_other_waiters_table(app, browser):
+    foreign = create_order(app, 4, W2)     # 4-stol ofitsiant2 ga biriktirilgan
+    own = create_order(app, 1, W1)         # 1-stol ofitsiant1 ga
+    b = browser()
+    b.login(W1)
+    assert b.get(f"/orders/{foreign}").status_code == 403
+    assert b.post(f"/orders/{foreign}/items", {"qty_2": "5"}).status_code == 403
+    assert b.post(f"/orders/{foreign}/cancel").status_code == 403
+    assert order_row(app, foreign)["status"] == "new"
+    # o'z stoli - ruxsat
+    assert b.post(f"/orders/{own}/items", {"qty_2": "3"}).status_code == 302
+    # o'z stoli, lekin holat 'served' -> ABAC holat atributi rad etadi
+    served = create_order(app, 2, W1, status="served")
+    assert b.post(f"/orders/{served}/items", {"qty_2": "1"}).status_code == 403
+
+
+def test_T3_waiter_cannot_open_order_on_foreign_table(app, browser):
+    b = browser()
+    b.login(W1)
+    with app.app_context():
+        t4 = get_db().execute("SELECT id FROM restaurant_tables WHERE number=4").fetchone()["id"]
+    assert b.post("/orders/new", {"table_id": t4, "qty_1": "1"}).status_code == 403
+
+
+# --------------------------------------------------------------------------- T4
+def test_T4_mass_assignment_role_field_ignored(app, browser):
+    b = browser()
+    b.login(M1)
+    r = b.post("/account/profile", {"full_name": "Yangi Ism", "role": "admin",
+                                     "is_active": "1", "email": "hack@evil.com"})
+    assert r.status_code == 302
+    assert roles_of(app, M1) == {"mijoz"}
+    with app.app_context():
+        u = get_db().execute("SELECT * FROM users WHERE id=?", (uid(app, M1),)).fetchone()
+    assert u["full_name"] == "Yangi Ism" and u["email"] == M1
+
+
+# --------------------------------------------------------------------------- T5 / A8
+def test_T5_bruteforce_lockout(app, browser):
+    b = browser()
+    codes = [b.login(M1, "notogri-parol-123").status_code for _ in range(10)]
+    assert codes[:5] == [401] * 5
+    assert 429 in codes[5:]
+    # To'g'ri parol bilan ham hozir kirib bo'lmaydi
+    assert b.login(M1).status_code == 429
+    assert audit_rows(app, "account_locked")
+
+
+# --------------------------------------------------------------------------- T6 / B2
+def test_T6_session_id_changes_after_login(app, browser):
+    b = browser()
+    b.get("/login")
+    before = b.cookie()
+    assert before
+    assert b.login(M1).status_code == 302
+    after = b.cookie()
+    assert after and after != before
+    # eski (login'dan oldingi) ID serverda o'chirilgan
+    from restoran.security import sha256_hex
+    with app.app_context():
+        assert get_db().execute("SELECT 1 FROM sessions WHERE id_hash=?", (sha256_hex(before),)).fetchone() is None
+
+
+def test_B1_cookie_flags(app, browser):
+    b = browser()
+    r = b.get("/login")
+    sc = r.headers.get("Set-Cookie", "")
+    assert "HttpOnly" in sc and "Secure" in sc and "SameSite=Lax" in sc
+
+
+# --------------------------------------------------------------------------- T7 / B4
+def test_T7_old_cookie_after_logout(app, browser):
+    b = browser()
+    b.login(M1)
+    old = b.cookie()
+    assert b.post("/logout").status_code == 302
+    attacker = browser()
+    attacker.c.set_cookie("sid", old, domain="localhost", secure=True)
+    r = attacker.get("/dashboard")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
+
+
+def test_B4_logout_all_devices(app, browser):
+    b1, b2 = browser(), browser()
+    b1.login(M1)
+    b2.login(M1)
+    assert b1.post("/logout-all").status_code == 302
+    assert b2.get("/dashboard").status_code == 302
+
+
+def test_B3_idle_timeout(app, browser):
+    b = browser()
+    b.login(M1)
+    old = (utcnow() - timedelta(minutes=31)).isoformat(timespec="seconds")
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE sessions SET last_seen=?", (old,))
+        db.commit()
+    assert b.get("/dashboard").status_code == 302
+    assert audit_rows(app, "session_expired")
+
+
+# --------------------------------------------------------------------------- T8 / A6
+def test_T8_oauth_callback_without_or_wrong_state(app, browser, monkeypatch):
+    called = []
+    monkeypatch.setattr(google_oauth, "exchange_code", lambda *a, **k: called.append(1))
+    b = browser()
+    r = b.get("/auth/google")
+    assert r.status_code == 302 and "accounts.google.com" in r.headers["Location"]
+    loc = r.headers["Location"]
+    assert "code_challenge_method=S256" in loc and "nonce=" in loc and "state=" in loc
+    # state'siz
+    r = b.get("/auth/google/callback?code=abc")
+    assert "/login" in r.headers["Location"]
+    # boshqa state bilan
+    b.get("/auth/google")
+    r = b.get("/auth/google/callback?code=abc&state=hujumchi-state")
+    assert "/login" in r.headers["Location"]
+    assert called == []                        # token endpointga umuman murojaat qilinmadi
+    assert b.get("/dashboard").status_code == 302
+    assert len(audit_rows(app, "login_google", "denied")) == 2
+
+
+# --------------------------------------------------------------------------- T9 / A5
+class FakeJWKS:
+    def __init__(self, public_key):
+        self.public_key = public_key
+
+    def get_signing_key_from_jwt(self, _token):
+        return type("K", (), {"key": self.public_key})()
+
+
+@pytest.fixture
+def google_keys():
+    good = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    evil = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return good, evil
+
+
+def make_token(key, **over):
+    now = int(time.time())
+    claims = {"iss": "https://accounts.google.com", "aud": "test-client-id.apps.googleusercontent.com",
+              "sub": "google-sub-123", "email": "yangi.mijoz@gmail.com", "email_verified": True,
+              "name": "Yangi Mijoz", "nonce": "kutilgan-nonce", "iat": now, "exp": now + 600}
+    claims.update(over)
+    claims = {k: v for k, v in claims.items() if v is not None}
+    return jwt.encode(claims, key, algorithm="RS256", headers={"kid": "k1"})
+
+
+CID = "test-client-id.apps.googleusercontent.com"
+
+
+def test_T9_fake_id_tokens_rejected(google_keys):
+    good, evil = google_keys
+    jwks = FakeJWKS(good.public_key())
+    ok = google_oauth.verify_id_token(make_token(good), CID, "kutilgan-nonce", jwks)
+    assert ok["sub"] == "google-sub-123"
+    bad_tokens = {
+        "imzo buzilgan (boshqa kalit)": make_token(evil),
+        "aud boshqa": make_token(good, aud="boshqa-client"),
+        "iss boshqa": make_token(good, iss="https://evil.example.com"),
+        "muddati o'tgan": make_token(good, exp=int(time.time()) - 3600, iat=int(time.time()) - 7200),
+        "nonce boshqa": make_token(good, nonce="boshqa-nonce"),
+        "email tasdiqlanmagan": make_token(good, email_verified=False),
+        "alg=none": jwt.encode({"sub": "x", "aud": CID}, None, algorithm="none"),
+    }
+    tampered = make_token(good).split(".")
+    tampered[1] = tampered[1][:-4] + ("AAAA" if not tampered[1].endswith("AAAA") else "BBBB")
+    bad_tokens["payload o'zgartirilgan"] = ".".join(tampered)
+    for name, tok in bad_tokens.items():
+        with pytest.raises(google_oauth.IdTokenError):
+            google_oauth.verify_id_token(tok, CID, "kutilgan-nonce", jwks)
+            pytest.fail(name)
+
+
+def _google_flow(b, monkeypatch, token_factory, jwks):
+    r = b.get("/auth/google")
+    loc = r.headers["Location"]
+    state = re.search(r"state=([^&]+)", loc).group(1)
+    nonce = re.search(r"nonce=([^&]+)", loc).group(1)
+    monkeypatch.setattr(google_oauth, "exchange_code", lambda *a, **k: {"id_token": token_factory(nonce)})
+    monkeypatch.setattr(google_oauth, "get_jwks_client", lambda: jwks)
+    return b.get(f"/auth/google/callback?code=abc&state={state}")
+
+
+def test_T9_callback_with_forged_token_does_not_log_in(app, browser, monkeypatch, google_keys):
+    good, evil = google_keys
+    b = browser()
+    r = _google_flow(b, monkeypatch, lambda n: make_token(evil, nonce=n), FakeJWKS(good.public_key()))
+    assert "/login" in r.headers["Location"]
+    assert b.get("/dashboard").status_code == 302
+
+
+def test_A4_google_login_success_creates_customer(app, browser, monkeypatch, google_keys):
+    good, _ = google_keys
+    b = browser()
+    r = _google_flow(b, monkeypatch, lambda n: make_token(good, nonce=n), FakeJWKS(good.public_key()))
+    assert r.status_code == 302 and "/dashboard" in r.headers["Location"]
+    assert b.get("/dashboard").status_code == 200
+    assert roles_of(app, "yangi.mijoz@gmail.com") == {"mijoz"}
+
+
+def test_A7_existing_email_requires_password_to_link(app, browser, monkeypatch, google_keys):
+    good, _ = google_keys
+    b = browser()
+    r = _google_flow(b, monkeypatch, lambda n: make_token(good, nonce=n, email=M1),
+                     FakeJWKS(good.public_key()))
+    assert "/auth/google/link" in r.headers["Location"]
+    assert b.get("/dashboard").status_code == 302            # hali kirilmagan
+    assert b.post("/auth/google/link", {"password": "notogri-parol-xx"}).status_code == 401
+    assert b.post("/auth/google/link", {"password": PASSWORD}).status_code == 302
+    with app.app_context():
+        assert get_db().execute("SELECT google_sub FROM users WHERE email=?", (M1,)).fetchone()[0] == "google-sub-123"
+
+
+# --------------------------------------------------------------------------- T10
+def test_T10_open_redirect_blocked(app, browser):
+    for evil in ["https://evil.com", "//evil.com", "/\\evil.com", "http:/evil.com", "javascript:alert(1)"]:
+        assert safe_next(evil, "/x") == "/x"
+    assert safe_next("/orders/5") == "/orders/5"
+    b = browser()
+    b.get("/login?next=https://evil.com/phish")
+    token = re.search(r'name="csrf_token" value="([^"]+)"', b.get("/login").get_data(as_text=True)).group(1)
+    r = b.c.post("/login", base_url="https://localhost",
+                 data={"email": M1, "password": PASSWORD, "next": "https://evil.com/phish", "csrf_token": token})
+    assert r.status_code == 302 and "evil.com" not in r.headers["Location"]
+
+
+# --------------------------------------------------------------------------- T11
+def test_T11_csrf_role_change_from_other_site(app, browser):
+    b = browser()
+    b.login(ADMIN)
+    target = uid(app, M1)
+    r = b.post(f"/admin/users/{target}/roles", {"action": "grant", "role": "menejer"}, csrf=False)
+    assert r.status_code == 400
+    r = b.post(f"/admin/users/{target}/roles", {"action": "grant", "role": "menejer", "csrf_token": "soxta"})
+    assert r.status_code == 400
+    assert roles_of(app, M1) == {"mijoz"}
+    assert audit_rows(app, "csrf_rejected", "denied")
+    # to'g'ri token bilan ishlaydi
+    assert b.post(f"/admin/users/{target}/roles", {"action": "grant", "role": "menejer"}).status_code == 302
+    assert "menejer" in roles_of(app, M1)
+
+
+def test_C5_admin_cannot_change_own_role(app, browser):
+    b = browser()
+    b.login(ADMIN)
+    r = b.post(f"/admin/users/{uid(app, ADMIN)}/roles", {"action": "revoke", "role": "admin"})
+    assert r.status_code == 403
+    assert "admin" in roles_of(app, ADMIN)
+
+
+# --------------------------------------------------------------------------- T12 (variant qoidasi)
+def test_T12_discount_requires_manager_pin(app, browser):
+    oid = create_order(app, 1, W1)
+    mgr = uid(app, MANAGER)
+    b = browser()
+    b.login(W1)
+    base = {"percent": "20", "reason": "Doimiy mijoz", "manager_id": str(mgr)}
+    # PIN'siz / noto'g'ri PIN
+    assert b.post(f"/orders/{oid}/discount", base).status_code == 302
+    assert b.post(f"/orders/{oid}/discount", {**base, "pin": "000001"}).status_code == 302
+    assert order_row(app, oid)["discount_percent"] == 0
+    # Tasdiqlovchi sifatida menejer bo'lmagan foydalanuvchi (ofitsiant2)
+    assert b.post(f"/orders/{oid}/discount", {**base, "manager_id": str(uid(app, W2)), "pin": PIN}).status_code == 403
+    # Chegarani chetlab o'tish: 90%
+    b.post(f"/orders/{oid}/discount", {**base, "percent": "90", "pin": PIN})
+    assert order_row(app, oid)["discount_percent"] == 0
+    # Chegirmani boshqa yo'l bilan (mass assignment) o'rnatish
+    b.post(f"/orders/{oid}/items", {"qty_1": "1", "discount_percent": "50"})
+    assert order_row(app, oid)["discount_percent"] == 0
+    # Boshqa ofitsiant stoli buyurtmasiga to'g'ri PIN bilan ham bo'lmaydi
+    foreign = create_order(app, 4, W2)
+    assert b.post(f"/orders/{foreign}/discount", {**base, "pin": PIN}).status_code == 403
+    # To'g'ri PIN -> qo'llanadi va kim tasdiqlagani yoziladi
+    assert b.post(f"/orders/{oid}/discount", {**base, "pin": PIN}).status_code == 302
+    row = order_row(app, oid)
+    assert row["discount_percent"] == 20 and row["discount_approved_by"] == mgr
+    assert row["discount_requested_by"] == uid(app, W1)
+    assert audit_rows(app, "discount_approved", "success")
+
+
+def test_T12_manager_cannot_self_approve_and_pin_lockout(app, browser):
+    oid = create_order(app, 1, W1)
+    mgr = uid(app, MANAGER)
+    m = browser()
+    m.login(MANAGER)
+    r = m.post(f"/orders/{oid}/discount", {"percent": "10", "reason": "x", "manager_id": str(mgr), "pin": PIN})
+    assert r.status_code == 403                       # SoD
+    w = browser()
+    w.login(W1)
+    for _ in range(5):
+        w.post(f"/orders/{oid}/discount", {"percent": "10", "reason": "x", "manager_id": str(mgr), "pin": "999998"})
+    # 5 xatodan keyin to'g'ri PIN ham vaqtincha qabul qilinmaydi
+    w.post(f"/orders/{oid}/discount", {"percent": "10", "reason": "x", "manager_id": str(mgr), "pin": PIN})
+    assert order_row(app, oid)["discount_percent"] == 0
+
+
+# --------------------------------------------------------------------------- Qo'shimcha
+def test_A2_argon2id_hash_stored(app):
+    with app.app_context():
+        h = get_db().execute("SELECT password_hash FROM users WHERE email=?", (M1,)).fetchone()[0]
+    assert h.startswith("$argon2id$") and PASSWORD not in h
+
+
+def test_A3_password_policy(app, browser):
+    b = browser()
+    for pw in ["qisqa1", "password123", "qwertyuiop"]:
+        r = b.post("/register", {"full_name": "X", "email": "x@y.uz", "password": pw, "confirm": pw})
+        assert r.status_code == 400
+
+
+def test_A9_totp_login(app, browser):
+    secret = pyotp.random_base32()
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET totp_secret=? WHERE email=?", (secret, M1))
+        db.commit()
+    b = browser()
+    r = b.login(M1)
+    assert "/login/2fa" in r.headers["Location"]
+    assert b.get("/dashboard").status_code == 302           # parol yetarli emas
+    assert b.post("/login/2fa", {"code": "000000"}).status_code == 401
+    assert b.post("/login/2fa", {"code": pyotp.TOTP(secret).now()}).status_code == 302
+    assert b.get("/dashboard").status_code == 200
+
+
+def test_A10_password_reset_one_time_and_no_enumeration(app, browser):
+    import os
+    b = browser()
+    r1 = b.post("/forgot", {"email": M1})
+    msg1 = b.get("/login").get_data(as_text=True)
+    r2 = b.post("/forgot", {"email": "yoq@restoran.local"})
+    msg2 = b.get("/login").get_data(as_text=True)
+    assert r1.status_code == r2.status_code == 302
+    assert "tiklash havolasi yuborildi" in msg1 and "tiklash havolasi yuborildi" in msg2
+    outbox = open(os.path.join(app.instance_path, "mail_outbox.log"), encoding="utf-8").read()
+    token = re.findall(r"/reset/([\w-]+)", outbox)[-1]
+    new = "Yangi-Kuchli-Parol-77"
+    assert b.post(f"/reset/{token}", {"password": new, "confirm": new}).status_code == 302
+    assert b.login(M1, new).status_code == 302
+    # ikkinchi marta ishlamaydi
+    r = browser().get(f"/reset/{token}")
+    assert "/forgot" in r.headers["Location"]
+    # audit jurnalida token yo'q (D2)
+    with app.app_context():
+        rows = get_db().execute("SELECT * FROM audit_log").fetchall()
+    assert all(token not in " ".join(str(v) for v in row) for row in rows)
+
+
+def test_A10_reset_token_expires(app, browser):
+    import os
+    b = browser()
+    b.post("/forgot", {"email": M1})
+    outbox = open(os.path.join(app.instance_path, "mail_outbox.log"), encoding="utf-8").read()
+    token = re.findall(r"/reset/([\w-]+)", outbox)[-1]
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE password_resets SET expires_at=?",
+                   ((utcnow() - timedelta(minutes=1)).isoformat(timespec="seconds"),))
+        db.commit()
+    assert "/forgot" in b.get(f"/reset/{token}").headers["Location"]
+
+
+def test_C2_deny_by_default_for_undecorated_endpoint(app, browser):
+    @app.route("/unutilgan-endpoint")
+    def forgotten():
+        return "maxfiy"
+    b = browser()
+    b.login(ADMIN)
+    assert b.get("/unutilgan-endpoint").status_code == 403
+
+
+def test_C3_order_list_filtered_server_side(app, browser):
+    mine = create_order(app, 1, M1, customer_email=M1)
+    other = create_order(app, 2, M2, customer_email=M2)
+    b = browser()
+    b.login(M1)
+    html = b.get("/orders").get_data(as_text=True)
+    assert f"/orders/{mine}" in html and f"/orders/{other}" not in html
+
+
+def test_chef_cannot_apply_discount_or_see_admin(app, browser):
+    oid = create_order(app, 1, W1)
+    b = browser()
+    b.login(CHEF)
+    assert b.post(f"/orders/{oid}/discount", {"percent": "10", "reason": "x",
+                                              "manager_id": str(uid(app, MANAGER)), "pin": PIN}).status_code == 403
+    assert b.post(f"/orders/{oid}/kitchen").status_code == 302
+    assert order_row(app, oid)["status"] == "preparing"
