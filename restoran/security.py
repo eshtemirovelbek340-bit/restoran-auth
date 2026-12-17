@@ -117,7 +117,8 @@ _FORBIDDEN_KEYS = ("password", "token", "secret", "pin", "code", "otp")
 
 
 def client_ip() -> str:
-    # Reverse proxy ishlatilmaydi; X-Forwarded-For ga ishonilmaydi (soxtalashtirish mumkin)
+    # X-Forwarded-For ga to'g'ridan-to'g'ri ishonilmaydi. Hostingda ProxyFix (TRUST_PROXY=1)
+    # faqat oxirgi proxy qo'shgan manzilni remote_addr ga yozadi.
     return request.remote_addr or "-"
 
 

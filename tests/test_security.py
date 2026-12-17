@@ -448,3 +448,23 @@ def test_chef_cannot_apply_discount_or_see_admin(app, browser):
                                               "manager_id": str(uid(app, MANAGER)), "pin": PIN}).status_code == 403
     assert b.post(f"/orders/{oid}/kitchen").status_code == 302
     assert order_row(app, oid)["status"] == "preparing"
+
+
+def test_proxy_fix_uses_forwarded_ip_only_when_enabled(tmp_path, monkeypatch):
+    """Hostingda (TRUST_PROXY=1) audit va IP-blok haqiqiy mijoz IP'si bilan ishlaydi."""
+    from restoran import create_app
+    from restoran.db import init_db
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    app = create_app({"TESTING": True, "SECRET_KEY": "x", "DATABASE": str(tmp_path / "p.db")})
+    with app.app_context():
+        init_db()
+    c = app.test_client()
+    r = c.get("/login", base_url="https://localhost", headers={"X-Forwarded-For": "203.0.113.7",
+                                                               "X-Forwarded-Proto": "https"})
+    assert "Strict-Transport-Security" in r.headers
+    tok = re.search(r'name="csrf_token" value="([^"]+)"', r.get_data(as_text=True)).group(1)
+    c.post("/login", base_url="https://localhost", headers={"X-Forwarded-For": "203.0.113.7"},
+           data={"email": "yoq@x.uz", "password": "notogri-parol", "csrf_token": tok})
+    with app.app_context():
+        ips = {r["ip"] for r in get_db().execute("SELECT ip FROM audit_log")}
+    assert "203.0.113.7" in ips

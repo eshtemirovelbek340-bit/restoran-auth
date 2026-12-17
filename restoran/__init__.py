@@ -2,7 +2,7 @@
 import os
 
 from dotenv import load_dotenv
-from flask import Flask, g, render_template
+from flask import Flask, g, render_template, request
 
 from . import db
 from .authz import enforce_access, has_perm, load_user
@@ -38,6 +38,12 @@ def create_app(test_config: dict | None = None) -> Flask:
         raise RuntimeError("SECRET_KEY .env faylida o'rnatilmagan (README ga qarang).")
     os.makedirs(app.instance_path, exist_ok=True)
 
+    # Hosting (Render) reverse proxy orqasida: faqat TRUST_PROXY=1 bo'lsa va faqat 1 ta proxy
+    # sarlavhasiga ishoniladi. Aks holda X-Forwarded-For soxtalashtirilib, IP blokini chetlab o'tish mumkin.
+    if os.environ.get("TRUST_PROXY") == "1":
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
     db.init_app(app)
 
     # So'rov hayot sikli: sessiya -> foydalanuvchi -> CSRF -> ruxsat (deny by default)
@@ -60,6 +66,8 @@ def create_app(test_config: dict | None = None) -> Flask:
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
             "form-action 'self' https://accounts.google.com; frame-ancestors 'none'")
+        if request.is_secure:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         if g.get("user"):
             response.headers["Cache-Control"] = "no-store"
         return response
