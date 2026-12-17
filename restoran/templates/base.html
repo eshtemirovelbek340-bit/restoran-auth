@@ -3,38 +3,51 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Restoran{% endblock %} — Restoran buyurtma tizimi</title>
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}Restoran{% endblock %} · Restoran</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
-<header class="top">
-  <a class="brand" href="{{ url_for('orders.index') }}">🍽 Restoran</a>
-  <a href="{{ url_for('orders.menu') }}">Menyu</a>
-  {% if current_user %}
-    <a href="{{ url_for('orders.dashboard') }}">Bosh sahifa</a>
-    {% if has_perm('order:read_own') or has_perm('order:read_table') or has_perm('order:read_all') %}
-      <a href="{{ url_for('orders.list_orders') }}">Buyurtmalar</a>{% endif %}
-    {% if has_perm('order:read_kitchen') %}<a href="{{ url_for('orders.kitchen') }}">Oshxona</a>{% endif %}
-    {% if has_perm('table:read_assigned') or has_perm('table:read_all') %}
-      <a href="{{ url_for('orders.tables') }}">Stollar</a>{% endif %}
-    {% if has_perm('user:read') %}<a href="{{ url_for('admin.users') }}">Admin</a>{% endif %}
-    {% if has_perm('audit:read') %}<a href="{{ url_for('admin.audit_log') }}">Audit</a>{% endif %}
+{% set ep = request.endpoint or '' %}
+{% macro nav(endpoint, label, match=None) -%}
+  <a href="{{ url_for(endpoint) }}" class="{{ 'active' if (match and ep.startswith(match)) or ep == endpoint else '' }}">{{ label }}</a>
+{%- endmacro %}
+<body class="{% block body_class %}{% endblock %}">
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="{{ url_for('orders.index') }}"><span class="logo">🍽</span>Restoran</a>
+    <nav class="nav-links">
+      {{ nav('orders.menu', 'Menyu') }}
+      {% if current_user %}
+        {{ nav('orders.dashboard', 'Bosh sahifa') }}
+        {% if has_perm('order:read_own') or has_perm('order:read_table') or has_perm('order:read_all') %}
+          {{ nav('orders.list_orders', 'Buyurtmalar') }}{% endif %}
+        {% if has_perm('order:read_kitchen') %}{{ nav('orders.kitchen', 'Oshxona') }}{% endif %}
+        {% if has_perm('table:read_assigned') or has_perm('table:read_all') %}{{ nav('orders.tables', 'Stollar') }}{% endif %}
+        {% if has_perm('user:read') %}{{ nav('admin.users', 'Admin', 'admin.users') }}{% endif %}
+        {% if has_perm('audit:read') %}{{ nav('admin.audit_log', 'Audit') }}{% endif %}
+      {% endif %}
+    </nav>
     <span class="spacer"></span>
-    <a href="{{ url_for('auth.account') }}">{{ current_user.full_name }} ({{ roles|sort|join(', ') }})</a>
-    <form method="post" action="{{ url_for('auth.logout') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="link" type="submit">Chiqish</button>
-    </form>
-  {% else %}
-    <span class="spacer"></span>
-    <a href="{{ url_for('auth.login') }}">Kirish</a>
-    <a href="{{ url_for('auth.register') }}">Ro'yxatdan o'tish</a>
-  {% endif %}
+    {% if current_user %}
+      <a class="user-chip" href="{{ url_for('auth.account') }}" title="Profil">
+        <span class="avatar">{{ current_user.full_name[:1]|upper }}</span>
+        <span class="user-meta"><b>{{ current_user.full_name }}</b><span>{{ roles|sort|join(' · ') }}</span></span>
+      </a>
+      <form method="post" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="ghost" type="submit">Chiqish</button>
+      </form>
+    {% else %}
+      <a class="btn secondary" href="{{ url_for('auth.login') }}">Kirish</a>
+      <a class="btn" href="{{ url_for('auth.register') }}">Ro'yxatdan o'tish</a>
+    {% endif %}
+  </div>
 </header>
 <main>
-  {% for cat, msg in get_flashed_messages(with_categories=true) %}
-    <div class="flash {{ cat }}">{{ msg }}</div>
-  {% endfor %}
+  {% set flashes = get_flashed_messages(with_categories=true) %}
+  {% if flashes %}<div class="flashes {% if self.body_class() %}narrow{% endif %}">
+    {% for cat, msg in flashes %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
+  </div>{% endif %}
   {% block content %}{% endblock %}
 </main>
 </body>

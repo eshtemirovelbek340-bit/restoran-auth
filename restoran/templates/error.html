@@ -1,10 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{{ code }}{% endblock %}
+{% block body_class %}auth-page{% endblock %}
 {% block content %}
-<div class="card narrow">
-  <h1>{{ code }} — {{ title }}</h1>
-  {% if code == 403 %}<p>Bu amalni bajarishga ruxsatingiz yo'q. Urinish audit jurnaliga yozildi.</p>{% endif %}
-  {% if description and code != 404 %}<p class="muted">{{ description }}</p>{% endif %}
-  <a class="btn secondary" href="{{ url_for('orders.index') }}">Bosh sahifa</a>
+<div class="auth-card">
+  <div class="error-code">{{ code }}</div>
+  <h1>{{ title }}</h1>
+  {% if code == 403 %}<p class="sub">Bu amalni bajarishga ruxsatingiz yo'q. Urinish audit jurnaliga yozildi.</p>
+  {% elif code == 404 %}<p class="sub">So'ralgan sahifa yoki yozuv topilmadi.</p>
+  {% elif description %}<p class="sub">{{ description }}</p>{% endif %}
+  <a class="btn block" href="{{ url_for('orders.index') }}">Bosh sahifaga qaytish</a>
 </div>
 {% endblock %}
