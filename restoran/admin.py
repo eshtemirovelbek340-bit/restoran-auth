@@ -37,19 +37,31 @@ def change_role(user_id):
     # C5: o'z rolini o'zi o'zgartira olmaydi (privilege escalation / o'zini qulflab qo'yishga qarshi)
     if target["id"] == g.user["id"]:
         deny(f"user:{user_id}", "self-role-change")
-    action = request.form.get("action")
+    # Rol ALMASHTIRILADI (qo'shilmaydi): foydalanuvchida har doim aynan bitta rol bo'ladi.
+    # Eski "berish/olish" ikki xil xavf tug'dirardi: ortiqcha huquqlar yig'ilishi (mijoz+ofitsiant,
+    # menejer+admin - eng kam imtiyoz va SoD buziladi) va oxirgi rol olinsa rolsiz qolish.
+    if request.form.get("action") != "set":
+        abort(400)
     role_name = request.form.get("role", "")
     db = get_db()
     role = db.execute("SELECT * FROM roles WHERE name=?", (role_name,)).fetchone()
-    if role is None or action not in ("grant", "revoke"):
+    if role is None:
         abort(400)
-    if action == "grant":
-        db.execute("INSERT OR IGNORE INTO user_roles(user_id, role_id) VALUES (?,?)", (user_id, role["id"]))
-    else:
-        db.execute("DELETE FROM user_roles WHERE user_id=? AND role_id=?", (user_id, role["id"]))
+    old = [r["name"] for r in db.execute(
+        "SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? ORDER BY r.id",
+        (user_id,))]
+    if old == [role_name]:
+        flash(f"{target['email']} allaqachon '{role_name}' rolida.", "info")
+        return redirect(url_for("admin.users"))
+    db.execute("DELETE FROM user_roles WHERE user_id=?", (user_id,))
+    db.execute("INSERT INTO user_roles(user_id, role_id) VALUES (?,?)", (user_id, role["id"]))
     db.commit()
-    audit("role_change", resource=f"user:{user_id}", details=f"{action}:{role_name}")
-    flash(f"{target['email']}: '{role_name}' roli {'berildi' if action == 'grant' else 'olindi'}.", "success")
+    # Ruxsatlar har so'rovda bazadan o'qiladi, shunga qaramay foydalanuvchi qayta kirishga majbur qilinadi
+    closed = destroy_all_user_sessions(user_id)
+    audit("role_change", resource=f"user:{user_id}",
+          details=f"{'+'.join(old) or '-'}->{role_name}; sessions_closed:{closed}")
+    flash(f"{target['email']}: rol {', '.join(old) or '—'} → {role_name}. Foydalanuvchi qayta kirishi kerak.",
+          "success")
     return redirect(url_for("admin.users"))
 
 

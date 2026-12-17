@@ -12,7 +12,9 @@
   <tr>
     <td><div class="row"><span class="avatar">{{ u.full_name[:1]|upper }}</span>
         <span><b>{{ u.full_name }}</b><br><span class="muted">{{ u.email }}</span></span></div></td>
-    <td>{% for r in (u.roles or '').split(', ') if r %}<span class="tag">{{ r }}</span>{% else %}<span class="muted">—</span>{% endfor %}</td>
+    {% set urs = (u.roles or '').split(', ')|reject('equalto', '')|list %}
+    <td>{% for r in urs %}<span class="tag">{{ r }}</span>{% else %}<span class="muted">—</span>{% endfor %}
+      {% if urs|length > 1 %}<br><span class="badge cancelled" title="Bitta rol tayinlang">⚠ bir nechta rol</span>{% endif %}</td>
     <td>{% if u.totp_secret %}<span class="badge success">ha</span>{% else %}<span class="muted">yo'q</span>{% endif %}</td>
     <td>{{ u.session_count }}</td>
     <td>{% if u.id == current_user.id %}<span class="badge ready">siz</span>{% else %}
@@ -24,9 +26,8 @@
     <td>{% if u.id == current_user.id %}<span class="muted">—</span>{% else %}
       <form method="post" action="{{ url_for('admin.change_role', user_id=u.id) }}" class="row">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <select name="role" aria-label="Rol">{% for r in all_roles %}<option value="{{ r.name }}">{{ r.name }}</option>{% endfor %}</select>
-        <button name="action" value="grant">Berish</button>
-        <button name="action" value="revoke" class="secondary">Olish</button>
+        <select name="role" aria-label="Yangi rol">{% for r in all_roles %}<option value="{{ r.name }}" {{ 'selected' if urs|length == 1 and urs[0] == r.name }}>{{ r.name }}</option>{% endfor %}</select>
+        <button name="action" value="set" title="Tanlangan rol eskisining o'rniga qo'yiladi">Tayinlash</button>
       </form>{% endif %}</td>
   </tr>
   {% endfor %}

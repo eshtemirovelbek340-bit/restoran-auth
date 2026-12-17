@@ -50,7 +50,7 @@ def test_T2_vertical_escalation_admin_endpoints(app, browser):
     b.login(W1)
     for path in ["/admin/users", "/admin/sessions", "/admin/audit"]:
         assert b.get(path).status_code == 403
-    r = b.post(f"/admin/users/{uid(app, W1)}/roles", {"action": "grant", "role": "admin"})
+    r = b.post(f"/admin/users/{uid(app, W1)}/roles", {"action": "set", "role": "admin"})
     assert r.status_code == 403
     assert "admin" not in roles_of(app, W1)
     denied = audit_rows(app, "access_denied", "denied")
@@ -291,21 +291,21 @@ def test_T11_csrf_role_change_from_other_site(app, browser):
     b = browser()
     b.login(ADMIN)
     target = uid(app, M1)
-    r = b.post(f"/admin/users/{target}/roles", {"action": "grant", "role": "menejer"}, csrf=False)
+    r = b.post(f"/admin/users/{target}/roles", {"action": "set", "role": "menejer"}, csrf=False)
     assert r.status_code == 400
-    r = b.post(f"/admin/users/{target}/roles", {"action": "grant", "role": "menejer", "csrf_token": "soxta"})
+    r = b.post(f"/admin/users/{target}/roles", {"action": "set", "role": "menejer", "csrf_token": "soxta"})
     assert r.status_code == 400
     assert roles_of(app, M1) == {"mijoz"}
     assert audit_rows(app, "csrf_rejected", "denied")
     # to'g'ri token bilan ishlaydi
-    assert b.post(f"/admin/users/{target}/roles", {"action": "grant", "role": "menejer"}).status_code == 302
+    assert b.post(f"/admin/users/{target}/roles", {"action": "set", "role": "menejer"}).status_code == 302
     assert "menejer" in roles_of(app, M1)
 
 
 def test_C5_admin_cannot_change_own_role(app, browser):
     b = browser()
     b.login(ADMIN)
-    r = b.post(f"/admin/users/{uid(app, ADMIN)}/roles", {"action": "revoke", "role": "admin"})
+    r = b.post(f"/admin/users/{uid(app, ADMIN)}/roles", {"action": "set", "role": "mijoz"})
     assert r.status_code == 403
     assert "admin" in roles_of(app, ADMIN)
 
@@ -813,3 +813,49 @@ def test_A10_brevo_failure_audited_without_leak(app, browser, brevo, mode):
     with app.app_context():
         dump = " ".join(str(v) for row in get_db().execute("SELECT * FROM audit_log") for v in row)
     assert "test-kalit" not in dump and "/reset/" not in dump
+
+
+# --------------------------------------------------------------------------- Rolni almashtirish (C5)
+def _roles_of(app, email):
+    with app.app_context():
+        return [r[0] for r in get_db().execute(
+            "SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id "
+            "JOIN users u ON u.id=ur.user_id WHERE u.email=? ORDER BY r.id", (email,))]
+
+
+def test_C5_role_assignment_replaces_old_role(app, browser):
+    victim = browser()
+    victim.login(M1)
+    admin = browser()
+    admin.login(ADMIN)
+    assert _roles_of(app, M1) == ["mijoz"]
+    r = admin.post(f"/admin/users/{uid(app, M1)}/roles", {"action": "set", "role": "ofitsiant"})
+    assert r.status_code == 302
+    assert _roles_of(app, M1) == ["ofitsiant"]                  # eski "mijoz" roli qolmadi
+    assert victim.get("/dashboard").status_code == 302          # foydalanuvchi qayta kirishi kerak
+    rows = audit_rows(app, "role_change", "success")
+    assert rows and rows[-1]["details"].startswith("mijoz->ofitsiant")
+
+
+def test_C5_multiple_roles_collapse_to_one(app, browser):
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO user_roles(user_id, role_id) SELECT ?, id FROM roles WHERE name='menejer'",
+                   (uid(app, M1),))
+        db.commit()
+    assert _roles_of(app, M1) == ["mijoz", "menejer"] or sorted(_roles_of(app, M1)) == ["menejer", "mijoz"]
+    admin = browser()
+    admin.login(ADMIN)
+    assert "bir nechta rol" in admin.get("/admin/users").get_data(as_text=True)
+    admin.post(f"/admin/users/{uid(app, M1)}/roles", {"action": "set", "role": "mijoz"})
+    assert _roles_of(app, M1) == ["mijoz"]
+
+
+def test_C5_old_grant_revoke_actions_rejected(app, browser):
+    admin = browser()
+    admin.login(ADMIN)
+    for action in ("grant", "revoke", ""):
+        r = admin.post(f"/admin/users/{uid(app, M1)}/roles", {"action": action, "role": "menejer"})
+        assert r.status_code == 400
+    assert _roles_of(app, M1) == ["mijoz"]
+    assert admin.post(f"/admin/users/{uid(app, M1)}/roles", {"action": "set", "role": "yoq-rol"}).status_code == 400
